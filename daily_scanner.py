@@ -324,38 +324,55 @@ def reset_scan_fetch_caches() -> None:
     gc.collect()
 
 
+def _rotate_yf_session() -> None:
+    try:
+        import yfinance_bootstrap as _yfb
+
+        if hasattr(_yfb, "rotate_session"):
+            _yfb.rotate_session()
+    except Exception:
+        pass
+
+
 def _benchmark_close_series(benchmark_ticker: str) -> pd.Series | None:
     """One long download per benchmark per scan; slice when aligning to each stock."""
     key = str(benchmark_ticker).strip().upper()
-    if key in _BENCH_CLOSE_CACHE:
+    if key in _BENCH_CLOSE_CACHE and _BENCH_CLOSE_CACHE[key] is not None:
         return _BENCH_CLOSE_CACHE[key]
     series: pd.Series | None = None
-    for period in ("2y", "1y", "6mo"):
-        try:
-            raw = yf.download(
-                key, period=period, interval="1d", auto_adjust=False, progress=False, threads=False
-            )
-            if raw is None or raw.empty:
+    for attempt in range(2):
+        for period in ("2y", "1y", "6mo"):
+            try:
+                raw = yf.download(
+                    key, period=period, interval="1d", auto_adjust=False, progress=False, threads=False
+                )
+                if raw is None or raw.empty:
+                    continue
+                if isinstance(raw.columns, pd.MultiIndex):
+                    raw = raw.copy()
+                    raw.columns = [c[0] if isinstance(c, tuple) else c for c in raw.columns]
+                if "Close" in raw.columns:
+                    s = raw["Close"].copy()
+                else:
+                    s = raw.iloc[:, 0].copy()
+                s = s.dropna()
+                s.index = pd.to_datetime(s.index).tz_localize(None)
+                series = s.sort_index()
+                if len(series) >= 30:
+                    break
+            except Exception:
                 continue
-            if isinstance(raw.columns, pd.MultiIndex):
-                raw = raw.copy()
-                raw.columns = [c[0] if isinstance(c, tuple) else c for c in raw.columns]
-            if "Close" in raw.columns:
-                s = raw["Close"].copy()
-            else:
-                s = raw.iloc[:, 0].copy()
-            s.index = pd.to_datetime(s.index).tz_localize(None)
-            series = s.sort_index()
-            if len(series) >= 30:
-                break
-        except Exception:
-            continue
-    _BENCH_CLOSE_CACHE[key] = series
+        if series is not None and len(series) >= 30:
+            break
+        _rotate_yf_session()
+        time.sleep(1.5 * (attempt + 1))
+    if series is not None and len(series) >= 30:
+        _BENCH_CLOSE_CACHE[key] = series
     return series
 
 
 def _fetch_ohlcv(ticker: str, period: str = "6mo") -> pd.DataFrame | None:
-    """Fetch OHLCV; minimal Yahoo calls to avoid SQLite / file-descriptor exhaustion."""
+    """Fetch OHLCV with retry + session rotation on transient Yahoo rate limits."""
     periods: list[str] = []
     for p in (period, "1y", "2y"):
         if p and p not in periods:
@@ -369,38 +386,67 @@ def _fetch_ohlcv(ticker: str, period: str = "6mo") -> pd.DataFrame | None:
         if norm is not None and (best is None or len(norm) > len(best)):
             best = norm
 
-    for p in periods:
-        try:
-            _consider(yf.Ticker(ticker).history(period=p, auto_adjust=False))
-        except Exception:
-            pass
-        if best is not None and len(best) >= MIN_OHLCV_BARS:
-            break
-        if best is None:
+    for attempt in range(2):
+        for p in periods:
             try:
-                _consider(
-                    yf.download(
-                        ticker, period=p, interval="1d", auto_adjust=False, progress=False, threads=False
-                    )
-                )
+                _consider(yf.Ticker(ticker).history(period=p, auto_adjust=False))
             except Exception:
                 pass
-        if best is not None and len(best) >= 252:
-            break
+            if best is not None and len(best) >= MIN_OHLCV_BARS:
+                break
+            if best is None:
+                try:
+                    _consider(
+                        yf.download(
+                            ticker, period=p, interval="1d", auto_adjust=False, progress=False, threads=False
+                        )
+                    )
+                except Exception:
+                    pass
+            if best is not None and len(best) >= 252:
+                break
+        if best is not None and len(best) >= MIN_OHLCV_BARS:
+            return best
+        if attempt == 0:
+            _rotate_yf_session()
+            time.sleep(0.8)
 
     return best
 
 
-def get_indicator_df(ticker: str, *, period: str = "6mo") -> pd.DataFrame | None:
-    """
-    Fetch OHLCV and compute indicators needed for scanner strategies.
-    Returns a dataframe with columns: Close, PDI, MDI, ADX, ATR, VWAP, RSI, MFI, RVOL,
-    SMA20, OBV, OBV_5MA, RS_20d_Outperform, Stoch_K (where available).
-    """
-    df = _fetch_ohlcv(ticker, period=period)
+def _extract_ticker_df_from_batch(
+    raw: pd.DataFrame | None, ticker: str, chunk_size: int
+) -> pd.DataFrame | None:
+    """Slice one ticker's OHLCV from a yf.download(group_by='ticker') result."""
+    if raw is None or raw.empty:
+        return None
+    sym = str(ticker).strip().upper()
+    sub: pd.DataFrame | None = None
+    if isinstance(raw.columns, pd.MultiIndex):
+        lvl0 = {str(x).upper(): x for x in raw.columns.get_level_values(0)}
+        lvl1 = {str(x).upper(): x for x in raw.columns.get_level_values(1)}
+        if sym in lvl0:
+            sub = raw[lvl0[sym]].copy()
+        elif sym in lvl1:
+            sub = raw.xs(lvl1[sym], axis=1, level=1).copy()
+    elif chunk_size == 1:
+        sub = raw.copy()
+    if sub is None or sub.empty:
+        return None
+    if isinstance(sub.columns, pd.MultiIndex):
+        sub.columns = [c[0] if isinstance(c, tuple) else c for c in sub.columns]
+    need = [c for c in ("Open", "High", "Low", "Close") if c in sub.columns]
+    if len(need) < 4:
+        return None
+    sub = sub.dropna(subset=need, how="any")
+    return _normalize_ohlcv_df(sub)
+
+
+def compute_indicator_df(ticker: str, df: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Compute technical indicators on an already-normalized OHLCV DataFrame."""
     if df is None or len(df) < MIN_OHLCV_BARS:
         return None
-
+    df = df.copy()
     h, l, c, v = df["High"], df["Low"], df["Close"], df["Volume"]
 
     df["SMA20"] = SMAIndicator(close=c, window=20).sma_indicator()
@@ -460,6 +506,120 @@ def get_indicator_df(ticker: str, *, period: str = "6mo") -> pd.DataFrame | None
     df["ADX_prev2"] = df["ADX"].shift(2)
 
     return df
+
+
+def get_indicator_df(
+    ticker: str, *, period: str = "6mo", ohlcv_df: pd.DataFrame | None = None
+) -> pd.DataFrame | None:
+    """
+    Fetch OHLCV (unless pre-fetched ``ohlcv_df`` is supplied) and compute indicators.
+    """
+    df = _normalize_ohlcv_df(ohlcv_df) if ohlcv_df is not None else _fetch_ohlcv(ticker, period=period)
+    return compute_indicator_df(ticker, df)
+
+
+def prefetch_indicator_dfs(
+    tickers: list[str],
+    *,
+    period: str = "6mo",
+    batch_size: int = 25,
+    sleep_s: float = 0.3,
+) -> dict[str, pd.DataFrame | None]:
+    """
+    Download OHLCV ONCE in thread-safe chunks (`threads=False`), retry failed chunks/symbols
+    with exponential backoff + curl_cffi session rotation, and compute indicators once per symbol.
+    """
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for t in tickers:
+        s = str(t or "").strip()
+        if s and s.upper() not in seen:
+            seen.add(s.upper())
+            cleaned.append(s)
+    if not cleaned:
+        return {}
+
+    has_hk = any(".HK" in t.upper() for t in cleaned)
+    has_us = any(".HK" not in t.upper() for t in cleaned)
+    if has_hk:
+        _benchmark_close_series("^HSI")
+    if has_us:
+        _benchmark_close_series("^GSPC")
+
+    ohlcv_map: dict[str, pd.DataFrame | None] = {}
+    bs = max(5, int(batch_size))
+    chunks = [cleaned[i : i + bs] for i in range(0, len(cleaned), bs)]
+
+    for ci, chunk in enumerate(chunks, 1):
+        chunk_hits = 0
+        for attempt in range(3):
+            try:
+                raw = yf.download(
+                    chunk,
+                    period=period,
+                    interval="1d",
+                    group_by="ticker",
+                    auto_adjust=False,
+                    progress=False,
+                    threads=False,
+                )
+            except Exception as e:
+                print(f"[batch {ci}/{len(chunks)}] attempt {attempt + 1} error: {e}", file=sys.stderr)
+                raw = None
+
+            if raw is not None and not raw.empty:
+                for sym in chunk:
+                    norm = _extract_ticker_df_from_batch(raw, sym, len(chunk))
+                    if norm is not None and len(norm) >= MIN_OHLCV_BARS:
+                        ohlcv_map[sym.upper()] = norm
+                        chunk_hits += 1
+
+            if chunk_hits >= max(1, len(chunk) // 3):
+                break
+            # Entire chunk likely rate-limited — rotate curl_cffi session and backoff.
+            backoff = 1.5 * (2**attempt)
+            print(
+                f"[batch {ci}/{len(chunks)}] low hit rate ({chunk_hits}/{len(chunk)}), "
+                f"rotating session & retrying in {backoff:.1f}s...",
+                file=sys.stderr,
+            )
+            _rotate_yf_session()
+            time.sleep(backoff)
+
+        print(f"  [prefetch {ci}/{len(chunks)}] {chunk_hits}/{len(chunk)} ok", flush=True)
+        if ci < len(chunks) and sleep_s > 0:
+            time.sleep(sleep_s)
+
+    # Per-ticker fallback for any misses (e.g., short-history IPO needing 1y/2y or isolated glitch).
+    missed = [t for t in cleaned if t.upper() not in ohlcv_map]
+    if missed:
+        print(f"  [prefetch fallback] retrying {len(missed)} missed ticker(s) individually...", flush=True)
+        consec_fail = 0
+        for sym in missed:
+            df_single = _fetch_ohlcv(sym, period=period)
+            if df_single is not None and len(df_single) >= MIN_OHLCV_BARS:
+                ohlcv_map[sym.upper()] = df_single
+                consec_fail = 0
+            else:
+                ohlcv_map[sym.upper()] = None
+                consec_fail += 1
+                if consec_fail >= 8:
+                    # Avoid hammering if Yahoo hard-blocked IP; rotate once and pause.
+                    _rotate_yf_session()
+                    time.sleep(2.0)
+                    consec_fail = 0
+            if sleep_s > 0:
+                time.sleep(min(0.25, sleep_s))
+
+    ind_map: dict[str, pd.DataFrame | None] = {}
+    for sym in cleaned:
+        key = sym.upper()
+        try:
+            ind_map[key] = compute_indicator_df(sym, ohlcv_map.get(key))
+        except Exception:
+            ind_map[key] = None
+    gc.collect()
+    return ind_map
 
 
 def load_extra_tickers_from_file(path: str | Path) -> list[str]:
@@ -1221,7 +1381,13 @@ def _trading_day_score_arc(df: pd.DataFrame, score_model: str) -> dict:
     return out
 
 
-def technical_universe_row(ticker: str, *, period: str = "6mo", score_model: str = "sell_put") -> dict:
+def technical_universe_row(
+    ticker: str,
+    *,
+    period: str = "6mo",
+    score_model: str = "sell_put",
+    indicator_df: pd.DataFrame | None = None,
+) -> dict:
     """
     One row per symbol: always returns a dict (no None) for SSG / greedy dashboards.
     Includes tech_score and AI-style strategy text (rule-based, JSON-serializable).
@@ -1248,7 +1414,7 @@ def technical_universe_row(ticker: str, *, period: str = "6mo", score_model: str
         "HS_Index": hk_index_membership(ticker),
     }
     try:
-        df = get_indicator_df(ticker, period=period)
+        df = indicator_df if indicator_df is not None else get_indicator_df(ticker, period=period)
         if df is None or len(df) < MIN_OHLCV_BARS:
             return err
         curr = df.iloc[-1]

@@ -392,9 +392,485 @@ async function handleApi(request, env, url) {
   return withCors(json({ ok: false, error: "not_found" }, 404), request);
 }
 
+const AI_MODELS = [
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+  "@cf/meta/llama-3.1-8b-instruct-fast",
+  "@cf/meta/llama-3.1-8b-instruct",
+];
+
+const MODEL_LABELS = {
+  sell_put: "穩健收租 (Sell Put)",
+  buy_stock: "極限爆發 (Buy Stock / Call)",
+  buy_put: "恐慌破底 (Buy Put / 造淡)",
+};
+
+function parseScoreModel(raw) {
+  const s = String(raw || "sell_put").trim().toLowerCase();
+  if (s === "buy_stock" || s === "buy") return "buy_stock";
+  if (s === "buy_put" || s === "bear_put") return "buy_put";
+  return "sell_put";
+}
+
+function cleanAiText(raw) {
+  let s = String(raw || "").trim();
+  // Strip <think>...</think> blocks from reasoning models like DeepSeek-R1
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  return s;
+}
+
+async function runWorkersAi(env, messages, maxTokens = 900) {
+  if (!env.AI || typeof env.AI.run !== "function") {
+    const err = new Error(
+      "Cloudflare Workers AI 未綁定（請確認 wrangler.toml 含 [ai] binding = \"AI\" 並重新部署 Worker）。",
+    );
+    err.code = "ai_binding_missing";
+    throw err;
+  }
+  const errors = [];
+  for (const model of AI_MODELS) {
+    try {
+      const out = await env.AI.run(model, {
+        messages,
+        max_tokens: maxTokens,
+        temperature: 0.35,
+      });
+      const text = cleanAiText(
+        out?.response ??
+          out?.result?.response ??
+          out?.choices?.[0]?.message?.content ??
+          "",
+      );
+      if (text && text.length >= 20) {
+        return { text, model };
+      }
+      errors.push(`${model}: empty response`);
+    } catch (e) {
+      errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  throw new Error(`Workers AI 暫時無法回應 (${errors.join(" | ")})`);
+}
+
+async function readAssetJson(env, requestUrl, assetPath) {
+  if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return null;
+  try {
+    const u = new URL(assetPath, requestUrl);
+    const res = await env.ASSETS.fetch(new Request(u.toString(), { method: "GET" }));
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (!text || text.trimStart().startsWith("<")) return null;
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+}
+
+function summarizeMacroForPrompt(macro, market) {
+  if (!macro || typeof macro !== "object") return "暫無宏觀快照。";
+  const parts = [];
+  if (Array.isArray(macro.metrics)) {
+    for (const m of macro.metrics) {
+      if (!m || !m.name) continue;
+      if (market === "us" && String(m.name).includes("北水")) continue;
+      parts.push(`${m.name}: ${m.value ?? "—"}${m.change ? ` (${m.change})` : ""}`);
+    }
+  }
+  const adv = macro.advanced && typeof macro.advanced === "object" ? macro.advanced : {};
+  const advLines = [];
+  for (const [k, v] of Object.entries(adv)) {
+    if (!v || typeof v !== "object") continue;
+    const cur = v.current != null ? Number(v.current).toFixed(2) : "—";
+    const chg = v.change_pct != null ? `${v.change_pct >= 0 ? "+" : ""}${Number(v.change_pct).toFixed(2)}%` : "";
+    const rsi = v.rsi != null ? ` RSI=${Number(v.rsi).toFixed(1)}` : "";
+    const sma = v.dist_sma200 != null ? ` vsSMA200=${Number(v.dist_sma200).toFixed(1)}%` : "";
+    advLines.push(`${k}: ${cur} ${chg}${rsi}${sma}`);
+  }
+  return [parts.join(" | "), advLines.slice(0, 7).join(" ; ")].filter(Boolean).join("\n");
+}
+
+function summarizeBreadthForPrompt(breadth, scoreModel) {
+  const days = Array.isArray(breadth?.days) ? breadth.days : [];
+  const filtered = days
+    .filter((d) => d && String(d.model || "sell_put").toLowerCase() === scoreModel)
+    .slice(-5);
+  if (!filtered.length) return "暫無近期市寬歷史。";
+  return filtered
+    .map((d) => {
+      const tot = Number(d.total) || (Number(d.strong || 0) + Number(d.watch || 0) + Number(d.caution || 0)) || 1;
+      const pct = ((Number(d.strong || 0) / tot) * 100).toFixed(1);
+      return `${d.date}: 強勢=${d.strong}/觀望=${d.watch}/危險=${d.caution} (強勢佔比 ${pct}%)`;
+    })
+    .join("\n");
+}
+
+function pickTopStocksForBrief(scanData, limit = 6) {
+  const stocks = Array.isArray(scanData?.stocks) ? scanData.stocks : [];
+  const valid = stocks.filter((s) => s && s.data_ok !== false && Number.isFinite(Number(s.tech_score)));
+  valid.sort((a, b) => Number(b.tech_score) - Number(a.tech_score));
+  return valid.slice(0, limit).map((s) => {
+    const sym = s.ticker || s.Ticker || "";
+    const name = s.stock_name || s.name || "";
+    const sc = s.tech_score;
+    const arc = s.score_arc || `${s.tech_score_d2 ?? "—"}→${s.tech_score_d1 ?? "—"}→${sc}`;
+    const arcLbl = s.score_arc_label || "";
+    const close = s.close ?? s.Close ?? s.Price ?? "—";
+    const rvol = s.rvol ?? s.RVOL ?? "—";
+    const adx = s.adx ?? s.ADX ?? "—";
+    const macd = s.macd_histogram_status || s.macd_sign || s.MACD_Sign || "—";
+    const rs = s.rs_20d ?? s.RS_20d ?? "—";
+    return `${sym}${name ? `(${name})` : ""}: Score=${sc} [${arc} ${arcLbl}] 現價=${close} RVOL=${rvol} ADX=${adx} MACD=${macd} RS20d=${rs}`;
+  });
+}
+
+async function handleAiMarketBrief(request, env, url) {
+  let body = {};
+  if (request.method === "POST") {
+    try {
+      body = (await request.json()) || {};
+    } catch (_) {
+      body = {};
+    }
+  }
+  const market = (String(body.market || url.searchParams.get("market") || "hk").toLowerCase() === "us") ? "us" : "hk";
+  const scoreModel = parseScoreModel(body.score_model || body.model || url.searchParams.get("model"));
+  const force = body.force === true || url.searchParams.get("force") === "1";
+
+  const scanFile =
+    market === "us"
+      ? `/frontend-us/data/daily_scan_us_${scoreModel}.json`
+      : `/frontend/data/daily_scan_${scoreModel}.json`;
+  const breadthFile =
+    market === "us"
+      ? "/frontend-us/data/breadth_daily_history_us.json"
+      : "/frontend/data/breadth_daily_history.json";
+
+  const [scanData, macroData, breadthData, catalystsData] = await Promise.all([
+    readAssetJson(env, request.url, scanFile),
+    readAssetJson(env, request.url, "/frontend/data/macro_snapshot.json"),
+    readAssetJson(env, request.url, breadthFile),
+    market === "hk" ? readAssetJson(env, request.url, "/frontend/data/market_catalysts_hk.json") : Promise.resolve(null),
+  ]);
+
+  const scanUpdated = String(scanData?.last_updated || body.last_updated || "unknown");
+  const cacheKeyUrl = `https://ai-brief-cache.local/${market}/${scoreModel}/${encodeURIComponent(scanUpdated)}`;
+  const cacheKey = new Request(cacheKeyUrl, { method: "GET" });
+
+  if (!force) {
+    const cachedRes = await caches.default.match(cacheKey);
+    if (cachedRes) {
+      const cachedPayload = await cachedRes.json();
+      return json({ ...cachedPayload, cached: true });
+    }
+  }
+
+  const scanMeta = scanData?.scan || {};
+  const strongCount = scanMeta.buy_count ?? "—";
+  const watchCount = scanMeta.wait_count ?? "—";
+  const cautionCount = scanMeta.sell_count ?? "—";
+  const totalCount = scanMeta.total ?? (Array.isArray(scanData?.stocks) ? scanData.stocks.length : "—");
+  const topLines = pickTopStocksForBrief(scanData, 6);
+  const macroSummary = summarizeMacroForPrompt(macroData, market);
+  const breadthSummary = summarizeBreadthForPrompt(breadthData, scoreModel);
+
+  let newsLines = "";
+  const newsArr = catalystsData?.sections?.news;
+  if (Array.isArray(newsArr) && newsArr.length) {
+    newsLines = newsArr
+      .slice(0, 5)
+      .map((n) => `- [${n.ticker || "大市"}] ${n.text || ""}`)
+      .join("\n");
+  }
+
+  const marketLabel = market === "us" ? "美股 (US Top 300)" : "港股 (HK 核心股池)";
+  const modeLabel = MODEL_LABELS[scoreModel] || scoreModel;
+
+  const systemPrompt =
+    "你是一位資深港美股量化與期權交易策略師。請只使用繁體中文（香港金融術語，如「北水」、「市寬」、「收租 Sell Put」、「引伸波幅」、「止蝕」），根據提供的真實掃描數據撰寫精煉、專業、可直接輔助決策的市場解讀。切勿編造未提供的股價或數據；保持結構清晰，總字數約 280–420 字。";
+
+  const userPrompt = [
+    `市場：${marketLabel}`,
+    `當前策略引擎：${modeLabel}`,
+    `掃描更新時間：${scanUpdated}`,
+    `本輪強弱分佈（共 ${totalCount} 隻）：強勢 ${strongCount} · 觀望 ${watchCount} · 危險 ${cautionCount}`,
+    `\n【近 5 日市寬趨勢 (${scoreModel})】\n${breadthSummary}`,
+    `\n【宏觀與資金快照】\n${macroSummary}`,
+    topLines.length ? `\n【本輪最高分焦點股 Top 6】\n${topLines.join("\n")}` : "",
+    newsLines ? `\n【近期港股催化新聞】\n${newsLines}` : "",
+    `\n請按以下 4 點作結構化重點輸出（每點 2–3 句，精準到位）：`,
+    `1. **大市風向與資金流**：結合指數、VIX、美元/債息${market === "hk" ? "及北水動向" : ""}判斷目前屬進攻、震盪還是防守格局。`,
+    `2. **市寬演變與策略適配**：分析近 5 日強勢股佔比變化，說明目前是否適合執行「${modeLabel}」。`,
+    `3. **焦點強勢股結構點評**：從 Top 6 挑出 2–3 隻評分軌跡（如完美加速／放量突破）最佳的標的作簡評。`,
+    `4. **實戰風控提示**：給出倉位控制、追高/接貨警戒或期權行使價安全邊際建議。`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const { text, model: aiModel } = await runWorkersAi(
+    env,
+    [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    950,
+  );
+
+  const payload = {
+    ok: true,
+    market,
+    score_model: scoreModel,
+    strategy_label: modeLabel,
+    ai_model: aiModel,
+    scan_updated_at: scanUpdated,
+    generated_at: new Date().toISOString(),
+    cached: false,
+    briefing: text,
+  };
+
+  await caches.default.put(
+    cacheKey,
+    new Response(JSON.stringify(payload), {
+      headers: { ...JSON_HEADERS, "Cache-Control": "public, max-age=1800" },
+    }),
+  );
+
+  return json(payload);
+}
+
+function findTickerRowInScan(scanData, ticker) {
+  const target = String(ticker || "").trim().toUpperCase();
+  if (!target || !Array.isArray(scanData?.stocks)) return null;
+  return (
+    scanData.stocks.find(
+      (s) => String(s?.ticker || s?.Ticker || "").trim().toUpperCase() === target,
+    ) || null
+  );
+}
+
+async function handleAiStockVerdict(request, env) {
+  let body = {};
+  try {
+    body = (await request.json()) || {};
+  } catch (_) {
+    return json({ ok: false, error: "invalid_json", message: "Invalid JSON body." }, 400);
+  }
+
+  const stock = body.stock && typeof body.stock === "object" ? body.stock : {};
+  const hunter = body.hunter && typeof body.hunter === "object" ? body.hunter : null;
+  const rawTicker = String(
+    body.ticker || stock.ticker || stock.Ticker || hunter?.stock_code || "",
+  )
+    .trim()
+    .toUpperCase();
+  if (!rawTicker) {
+    return json({ ok: false, error: "missing_ticker", message: "請提供股票代號。" }, 400);
+  }
+
+  const isHk = rawTicker.endsWith(".HK") || /^\d{1,5}$/.test(rawTicker);
+  const market = body.market
+    ? (String(body.market).toLowerCase() === "us" ? "us" : "hk")
+    : (isHk ? "hk" : "us");
+  const scoreModel = parseScoreModel(body.score_model || stock.score_model);
+  const force = body.force === true;
+
+  // Cross-reference all 3 models from bundled JSON if present
+  const prefix = market === "us" ? "/frontend-us/data/daily_scan_us" : "/frontend/data/daily_scan";
+  const [spScan, bsScan, bpScan, macroData] = await Promise.all([
+    readAssetJson(env, request.url, `${prefix}_sell_put.json`),
+    readAssetJson(env, request.url, `${prefix}_buy_stock.json`),
+    readAssetJson(env, request.url, `${prefix}_buy_put.json`),
+    readAssetJson(env, request.url, "/frontend/data/macro_snapshot.json"),
+  ]);
+
+  const spRow = findTickerRowInScan(spScan, rawTicker);
+  const bsRow = findTickerRowInScan(bsScan, rawTicker);
+  const bpRow = findTickerRowInScan(bpScan, rawTicker);
+  const primaryRow =
+    (scoreModel === "buy_stock" ? bsRow : scoreModel === "buy_put" ? bpRow : spRow) ||
+    spRow ||
+    bsRow ||
+    bpRow ||
+    stock;
+
+  const priceStamp = String(
+    hunter?.current_price || primaryRow?.close || primaryRow?.Close || stock?.close || "0",
+  );
+  const cacheKey = new Request(
+    `https://ai-stock-cache.local/${market}/${encodeURIComponent(rawTicker)}/${scoreModel}/${encodeURIComponent(priceStamp)}`,
+    { method: "GET" },
+  );
+  if (!force) {
+    const hit = await caches.default.match(cacheKey);
+    if (hit) {
+      const cachedPayload = await hit.json();
+      return json({ ...cachedPayload, cached: true });
+    }
+  }
+
+  const stockName =
+    hunter?.stock_name ||
+    primaryRow?.stock_name ||
+    primaryRow?.name ||
+    stock?.stock_name ||
+    stock?.name ||
+    "";
+
+  const crossModelSummary = [
+    spRow ? `Sell Put 收租評分: ${spRow.tech_score ?? "—"}/100 (${spRow.signal || spRow.Signal || ""}) 軌跡=${spRow.score_arc || "—"}` : null,
+    bsRow ? `Buy Stock 爆發評分: ${bsRow.tech_score ?? "—"}/100 (${bsRow.signal || bsRow.Signal || ""}) 軌跡=${bsRow.score_arc || "—"}` : null,
+    bpRow ? `Buy Put 造淡評分: ${bpRow.tech_score ?? "—"}/100 (${bpRow.signal || bpRow.Signal || ""}) 軌跡=${bpRow.score_arc || "—"}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const indLines = [];
+  const r = primaryRow || {};
+  indLines.push(`現價 Close: ${hunter?.current_price ?? r.close ?? r.Close ?? r.Price ?? "—"}`);
+  indLines.push(`當前視角 (${MODEL_LABELS[scoreModel]}): Score=${r.tech_score ?? "—"} | 三日連續性=${r.score_arc ?? "—"} (${r.score_arc_label ?? "—"})`);
+  indLines.push(
+    `RVOL=${hunter?.indicators?.rvol ?? r.rvol ?? r.RVOL ?? "—"} | ADX=${hunter?.indicators?.adx ?? r.adx ?? r.ADX ?? "—"} | +DI/-DI Gap=${r.dmi_gap ?? r.DMI_Gap ?? "—"} | MFI=${hunter?.indicators?.mfi ?? r.mfi ?? r.MFI ?? "—"} | RSI=${hunter?.indicators?.rsi ?? r.rsi ?? r.RSI ?? "—"}`,
+  );
+  indLines.push(
+    `MACD=${r.macd_histogram_status ?? r.macd_sign ?? "—"} (Hist=${hunter?.indicators?.macd_hist ?? r.macd_hist ?? r.MACD_Hist ?? "—"}) | RS_20d=${hunter?.indicators?.rs_20d ?? r.rs_20d ?? r.RS_20d ?? "—"} | VWAP=${hunter?.indicators?.vwap ?? r.vwap ?? r.VWAP ?? "—"} (偏離過大vwap_ext=${r.vwap_ext ?? "—"}) | ATR=${r.atr ?? r.ATR ?? "—"}`,
+  );
+
+  if (hunter) {
+    const f = hunter.factors || {};
+    const rk = hunter.risk || {};
+    indLines.push(
+      `Hunter 多因子評級: ${f.rating || "—"} (${f.composite ?? "—"}/10; Trend=${f.trend ?? "—"}, Flow=${f.flow ?? "—"}, Location=${f.location ?? "—"}, Momentum=${f.momentum ?? "—"})`,
+    );
+    indLines.push(
+      `Risk-Exit 危險雷達: ${rk.score ?? "—"}/10 (${rk.label || "—"}; 技術破位=${rk.tech ?? "—"}, 趨勢反轉=${rk.trend ?? "—"}, 資金撤離=${rk.flow ?? "—"})`,
+    );
+    if (hunter.signal?.advice) {
+      indLines.push(`系統訊號建議: ${hunter.signal.advice} — ${hunter.signal.commentary || ""}`);
+    }
+  }
+
+  const macroBrief = summarizeMacroForPrompt(macroData, market).split("\n")[0] || "";
+
+  const systemPrompt =
+    "你是一位專精港美股量化技術分析與期權策略（Short Put 收租、Long Call/正股突破、Long Put 對沖/造淡）的資深交易顧問。請只用繁體中文作答，語氣客觀、果斷、具實戰操作價值，嚴格依據輸入數據分析，切勿虛構價格，字數約 240–360 字。";
+
+  const userPrompt = [
+    `標的：${rawTicker}${stockName ? ` (${stockName})` : ""} [${market.toUpperCase()}]`,
+    macroBrief ? `大市背景：${macroBrief}` : "",
+    crossModelSummary ? `\n【三模型交叉比對】\n${crossModelSummary}` : "",
+    `\n【核心技術與風險指標】\n${indLines.join("\n")}`,
+    `\n請按以下 4 個小標題輸出診斷：`,
+    `1. **核心結論與最佳策略**：明確指出目前最匹配哪種操作（Sell Put 穩健收租／正股或 Call 順勢突破／Buy Put 造淡／觀望不沾手）及原因。`,
+    `2. **量價與動能結構**：解讀三日評分軌跡、RVOL/MFI 資金參與度、ADX 趨勢強度與 MACD 柱體配合度。`,
+    `3. **關鍵價位與期權部署**：結合現價與 VWAP／ATR 距離評估是否過熱超買或超賣，給出安全邊際（如 Short Put 宜守 VWAP 下方／正股回踩觀察位）。`,
+    `4. **主要風險警訊**：指出目前最需提防的背離、波動或大市逆風風險。`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const { text, model: aiModel } = await runWorkersAi(
+    env,
+    [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    850,
+  );
+
+  const payload = {
+    ok: true,
+    ticker: rawTicker,
+    stock_name: stockName,
+    market,
+    score_model: scoreModel,
+    ai_model: aiModel,
+    generated_at: new Date().toISOString(),
+    cached: false,
+    verdict: text,
+    cross_models: {
+      sell_put: spRow?.tech_score ?? null,
+      buy_stock: bsRow?.tech_score ?? null,
+      buy_put: bpRow?.tech_score ?? null,
+    },
+  };
+
+  await caches.default.put(
+    cacheKey,
+    new Response(JSON.stringify(payload), {
+      headers: { ...JSON_HEADERS, "Cache-Control": "public, max-age=900" },
+    }),
+  );
+
+  return json(payload);
+}
+
+async function handleScheduledCron(event, env) {
+  const dt = new Date(event?.scheduledTime || Date.now());
+  const dow = dt.getUTCDay();
+  if (dow === 0 || dow === 6) return;
+  const hour = dt.getUTCHours();
+  const min = dt.getUTCMinutes();
+
+  let market = null;
+  if (hour >= 1 && hour <= 8) {
+    market = "hk";
+  } else if (hour >= 13 && hour <= 21) {
+    // US cash open is 13:30 UTC (EDT) / 14:30 UTC (EST); skip 13:10 slot
+    if (hour === 13 && min < 30) return;
+    market = "us";
+  }
+  if (!market) return;
+
+  if (tokenMissing(env)) {
+    console.warn(`[cron] GITHUB_PAT missing — cannot dispatch ${market} scan`);
+    return;
+  }
+
+  try {
+    const { run, apiError } = await latestWorkflowRun(env, market);
+    if (!apiError && run) {
+      // 8-minute minimum spacing avoids duplicate overlap while allowing 30-min cadence
+      const gate = runBlocksNewTrigger(run, 8 * 60 * 1000);
+      if (gate.blocked) {
+        console.log(`[cron] skip ${market} dispatch: ${gate.error} (run ${run.id})`);
+        return;
+      }
+    }
+    await dispatchWorkflow(env, market);
+    console.log(`[cron] dispatched ${market} scan at ${dt.toISOString()}`);
+  } catch (err) {
+    console.error(`[cron] dispatch ${market} failed:`, err?.message || err);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/ai/market-brief" || url.pathname === "/api/ai/stock-verdict") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: cors(request) });
+      }
+      try {
+        if (url.pathname === "/api/ai/market-brief" && (request.method === "GET" || request.method === "POST")) {
+          return withCors(await handleAiMarketBrief(request, env, url), request);
+        }
+        if (url.pathname === "/api/ai/stock-verdict" && request.method === "POST") {
+          return withCors(await handleAiStockVerdict(request, env), request);
+        }
+        return withCors(json({ ok: false, error: "method_not_allowed" }, 405), request);
+      } catch (err) {
+        return withCors(
+          json(
+            {
+              ok: false,
+              error: err?.code || "ai_failed",
+              message: String(err?.message || err),
+            },
+            502,
+          ),
+          request,
+        );
+      }
+    }
     if (url.pathname === "/api/stock/analyze") {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: cors(request) });
@@ -415,5 +891,13 @@ export default {
       return handleApi(request, env, url);
     }
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(event, env, ctx) {
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(handleScheduledCron(event, env));
+    } else {
+      await handleScheduledCron(event, env);
+    }
   },
 };

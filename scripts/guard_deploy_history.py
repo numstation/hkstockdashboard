@@ -66,6 +66,9 @@ def _sell_put_dates(payload: dict | None) -> set[str]:
     return out
 
 
+BREADTH_MAX_DATES = 500
+
+
 def _check_breadth(label: str, live_path: str, local_path: Path) -> list[str]:
     live = _fetch(live_path)
     local = _read(local_path)
@@ -74,10 +77,13 @@ def _check_breadth(label: str, live_path: str, local_path: Path) -> list[str]:
     if not live_dates:
         print(f"[guard] {label}: no live breadth (skip regression check)")
         return []
-    lost = sorted(live_dates - local_dates)
+    union_dates = sorted(live_dates | local_dates)
+    cutoff = union_dates[-BREADTH_MAX_DATES] if len(union_dates) > BREADTH_MAX_DATES else ""
+    expected_live = {d for d in live_dates if d >= cutoff} if cutoff else live_dates
+    lost = sorted(expected_live - local_dates)
     if lost:
         return [f"{label}: would drop sell_put dates {lost} (live={len(live_dates)} local={len(local_dates)})"]
-    print(f"[guard] {label}: OK — local has all {len(live_dates)} live sell_put dates (+{len(local_dates - live_dates)} new)")
+    print(f"[guard] {label}: OK — local has all {len(expected_live)} retained live sell_put dates (+{len(local_dates - live_dates)} new)")
     return []
 
 

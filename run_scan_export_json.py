@@ -52,9 +52,14 @@ for p in (ROOT, STOCKTRACKER):
         sys.path.insert(0, ps)
 
 from daily_scanner import (  # noqa: E402
+    MIN_OHLCV_BARS,
+    _benchmark_close_series,
+    _signal_band_from_score,
+    _tech_score_from_bar,
     analyze_stock,
     get_tickers,
     greedy_hk_universe,
+    prefetch_indicator_dfs,
     technical_universe_row,
     HK_UNIVERSE_TAG,
 )
@@ -168,11 +173,19 @@ def gather_results_signals(tickers: list[str], sleep_s: float) -> list[dict]:
     return results
 
 
-def gather_results_universe(tickers: list[str], sleep_s: float, score_model: str = "sell_put") -> list[dict]:
+def gather_results_universe(
+    tickers: list[str],
+    sleep_s: float,
+    score_model: str = "sell_put",
+    indicator_map: dict[str, pd.DataFrame | None] | None = None,
+) -> list[dict]:
+    if indicator_map is None:
+        indicator_map = prefetch_indicator_dfs(tickers, sleep_s=max(0.2, sleep_s))
     results: list[dict] = []
-    for i, t in enumerate(tickers):
+    for t in tickers:
+        ind_df = indicator_map.get(str(t).strip().upper())
         try:
-            row = technical_universe_row(t, score_model=score_model)
+            row = technical_universe_row(t, score_model=score_model, indicator_df=ind_df)
         except Exception as e:
             print(f"[warn] {t}: {e}", file=sys.stderr)
             row = {
@@ -183,13 +196,80 @@ def gather_results_universe(tickers: list[str], sleep_s: float, score_model: str
                 "data_ok": False,
             }
         results.append(row)
-        print(".", end="", flush=True)
-        time.sleep(sleep_s)
-        if (i + 1) % 25 == 0:
-            gc.collect()
-    print()
-    gc.collect()
     return results
+
+
+def _heal_recent_breadth_from_cache(
+    indicator_map: dict[str, pd.DataFrame | None],
+    models: list[str],
+    exporters,
+    *,
+    breadth_filename: str,
+    us_only: bool,
+    schema_ver: str,
+    lookback_sessions: int = 10,
+) -> None:
+    """Backfill any missing recent trading days in breadth history directly from in-memory DataFrames (0 Yahoo calls)."""
+    import json
+
+    bench_sym = "^GSPC" if us_only else "^HSI"
+    bench = _benchmark_close_series(bench_sym)
+    if bench is None or bench.empty:
+        return
+    recent_dates = sorted({pd.Timestamp(idx).strftime("%Y-%m-%d") for idx in bench.index})[-lookback_sessions:]
+    bpath = ROOT / breadth_filename
+    have_dates: set[str] = set()
+    if bpath.is_file():
+        try:
+            bdata = json.loads(bpath.read_text(encoding="utf-8"))
+            for entry in bdata.get("days") or []:
+                if isinstance(entry, dict) and str(entry.get("model") or "") == "sell_put":
+                    d = str(entry.get("date") or "")[:10]
+                    if len(d) == 10:
+                        have_dates.add(d)
+        except Exception:
+            pass
+    missing = [d for d in recent_dates if d not in have_dates]
+    if not missing:
+        return
+    valid_dfs = [df for df in indicator_map.values() if df is not None and len(df) >= MIN_OHLCV_BARS]
+    if not valid_dfs:
+        return
+    # Pre-index date -> bar_index per DataFrame for fast lookup.
+    date_indices = []
+    for df in valid_dfs:
+        dmap = {pd.Timestamp(idx).strftime("%Y-%m-%d"): i for i, idx in enumerate(df.index) if i >= 2}
+        date_indices.append((df, dmap))
+
+    for day in missing:
+        for m in models:
+            strong = watch = caution = 0
+            tmode = strategy_display_name(m, "")
+            for df, dmap in date_indices:
+                bi = dmap.get(day)
+                if bi is None:
+                    continue
+                sc = _tech_score_from_bar(df, bi, m)
+                if sc is None:
+                    continue
+                band = _signal_band_from_score(int(sc), tmode).upper()
+                if "STRONG" in band:
+                    strong += 1
+                elif "CAUTION" in band:
+                    caution += 1
+                else:
+                    watch += 1
+            if strong + watch + caution >= 10:
+                exporters.export_daily_breadth_snapshot(
+                    date=day,
+                    score_model=m,
+                    strong=strong,
+                    watch=watch,
+                    caution=caution,
+                    filename=breadth_filename,
+                    schema_version=schema_ver,
+                )
+    print(f"  [breadth-heal] filled {len(missing)} recent session(s) in {breadth_filename} from cache: {missing}")
 
 
 def _ancillary_subset(df: pd.DataFrame | None, *, universe_mode: bool) -> pd.DataFrame | None:
@@ -313,11 +393,14 @@ def main() -> int:
         model_runs = model_export_names if both_models else [(score_model, f"daily_scan_{score_model}.json")]
         if us_only and not both_models:
             model_runs = [(score_model, f"daily_scan_us_{score_model}.json")]
+        print(f"\n[prefetch] batch-fetching OHLCV + indicators once for {len(tickers)} ticker(s)...")
+        indicator_map = prefetch_indicator_dfs(tickers, sleep_s=max(0.2, sleep_s))
         dfs_by_model: dict[str, pd.DataFrame] = {}
         for m, out_name in model_runs:
-            print(f"\n[model] computing {m} ...")
-            gc.collect()
-            results = gather_results_universe(tickers, sleep_s, score_model=m)
+            print(f"[model] scoring {m} ...")
+            results = gather_results_universe(
+                tickers, sleep_s, score_model=m, indicator_map=indicator_map
+            )
             df_m = pd.DataFrame(results) if results else pd.DataFrame()
             dfs_by_model[m] = df_m
             strategy_m = strategy_display_name(m, strategy)
@@ -372,6 +455,17 @@ def main() -> int:
                     exporters.backfill_daily_breadth_from_scan_json(out_name, m)
                 except Exception as e:
                     print(f"[warn] breadth backfill failed ({out_name}): {e}", file=sys.stderr)
+            try:
+                _heal_recent_breadth_from_cache(
+                    indicator_map,
+                    [m for m, _ in model_runs],
+                    exporters,
+                    breadth_filename="breadth_daily_history.json",
+                    us_only=False,
+                    schema_ver=schema_ver,
+                )
+            except Exception as e:
+                print(f"[warn] in-memory HK breadth heal failed: {e}", file=sys.stderr)
             log_df = _future_log_subset(df, universe_mode=universe_mode)
             exporters.append_future_log_to_json(
                 log_df if log_df is not None else pd.DataFrame(), strategy, schema_version=schema_ver
@@ -422,7 +516,20 @@ def main() -> int:
                     )
                 except Exception as e:
                     print(f"[warn] US breadth backfill failed ({out_name}): {e}", file=sys.stderr)
+            try:
+                _heal_recent_breadth_from_cache(
+                    indicator_map,
+                    [m for m, _ in model_runs],
+                    exporters,
+                    breadth_filename=us_breadth,
+                    us_only=True,
+                    schema_ver=schema_ver,
+                )
+            except Exception as e:
+                print(f"[warn] in-memory US breadth heal failed: {e}", file=sys.stderr)
             print(f"US breadth history → {us_breadth!r} (HK trade history / future_log untouched)")
+        del indicator_map
+        gc.collect()
     if not skip_macro and not us_only:
         exporters.export_macro_snapshot_to_json(schema_version=schema_ver)
     elif skip_macro or us_only:

@@ -22,6 +22,12 @@ MARKET_BREADTH = {
 }
 
 
+MARKET_BENCHMARK = {
+    "HK": "^HSI",
+    "US": "^GSPC",
+}
+
+
 def _recent_weekdays(n: int) -> list[str]:
     """Last n calendar weekdays (Mon–Fri), oldest first."""
     out: list[str] = []
@@ -31,6 +37,29 @@ def _recent_weekdays(n: int) -> list[str]:
             out.append(cur.isoformat())
         cur -= timedelta(days=1)
     return sorted(out)
+
+
+def _recent_trading_sessions(market: str, n: int) -> list[str]:
+    """Return actual recent trading session dates from Yahoo benchmark (^HSI / ^GSPC), fallback to weekdays."""
+    bench = MARKET_BENCHMARK.get(market.upper())
+    if bench:
+        try:
+            if str(ROOT) not in sys.path:
+                sys.path.insert(0, str(ROOT))
+            import yfinance_bootstrap  # noqa: F401
+
+            yfinance_bootstrap.enable()
+            import pandas as pd
+            import yfinance as yf
+
+            hist = yf.Ticker(bench).history(period="1mo", auto_adjust=False)
+            if hist is not None and not hist.empty:
+                sessions = sorted({pd.Timestamp(idx).strftime("%Y-%m-%d") for idx in hist.index})
+                if len(sessions) >= max(3, min(n, 5)):
+                    return sessions[-n:]
+        except Exception as e:
+            print(f"[ensure] benchmark session lookup ({bench}) fallback to weekdays: {e}", file=sys.stderr)
+    return _recent_weekdays(n)
 
 
 def _sell_put_dates(path: Path) -> set[str]:
@@ -52,9 +81,10 @@ def _sell_put_dates(path: Path) -> set[str]:
     return out
 
 
-def missing_days(path: Path, n: int) -> list[str]:
+def missing_days(path: Path, n: int, market: str | None = None) -> list[str]:
     have = _sell_put_dates(path)
-    return [d for d in _recent_weekdays(n) if d not in have]
+    candidates = _recent_trading_sessions(market, n) if market else _recent_weekdays(n)
+    return [d for d in candidates if d not in have]
 
 
 def main() -> int:
@@ -74,9 +104,9 @@ def main() -> int:
     any_missing = False
     for market in markets:
         path = MARKET_BREADTH[market]
-        gaps = missing_days(path, args.days)
+        gaps = missing_days(path, args.days, market)
         if not gaps:
-            print(f"[ensure] {market} breadth: complete for last {args.days} weekdays")
+            print(f"[ensure] {market} breadth: complete for last {args.days} trading sessions")
             continue
         any_missing = True
         print(f"[ensure] {market} breadth missing {len(gaps)} day(s): {gaps}")

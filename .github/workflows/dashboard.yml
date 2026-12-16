@@ -11,9 +11,6 @@ name: Dashboard refresh (scan + artifact)
 on:
   push:
     branches: [main, master]
-  schedule:
-    # UTC Mon–Fri every 30m, 01:00–09:30 ≈ HK 09:00–17:30 (extra hour buffers GitHub cron delays)
-    - cron: "0,30 1-9 * * 1-5"
   workflow_dispatch:
     inputs:
       refresh_macro:
@@ -74,14 +71,13 @@ jobs:
       - name: Deploy to Cloudflare Workers
         env:
           DEPLOY_MARKET: hk
-          # Same account as cloudflare/wrangler.toml account_id. Env is the
-          # fallback if config is missing; do not point this at Noon Sofa.
+          SYNC_WORKER_SECRETS: "1"
           CLOUDFLARE_ACCOUNT_ID: "00de92daaee5095fa3ba77cb45d94d57"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_PAT: ${{ secrets.DASHBOARD_GITHUB_PAT }}
           REFRESH_PUBLIC_KEY: ${{ secrets.REFRESH_PUBLIC_KEY }}
           REFRESH_SECRET: ${{ secrets.REFRESH_PUBLIC_KEY }}
-          # Yahoo/rate limits in CI often dip below 50 data_ok; tune or unset for strict deploys.
+          ANALYSIS_API_URL: ${{ secrets.ANALYSIS_API_URL }}
           SCAN_VALIDATE_MIN_OK: "40"
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then

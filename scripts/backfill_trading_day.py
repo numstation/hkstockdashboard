@@ -111,8 +111,10 @@ def export_daily_breadth_snapshot(
     days = [d for d in days if not (isinstance(d, dict) and d.get("date") == day and d.get("model") == model)]
     days.append(entry)
     days.sort(key=lambda x: (str(x.get("date", "")), str(x.get("model", ""))))
-    if len(days) > 400:
-        days = days[-400:]
+    unique_dates = sorted({str(d.get("date", ""))[:10] for d in days if isinstance(d, dict) and len(str(d.get("date", ""))[:10]) == 10})
+    if len(unique_dates) > 500:
+        keep_dates = set(unique_dates[-500:])
+        days = [d for d in days if isinstance(d, dict) and str(d.get("date", ""))[:10] in keep_dates]
     payload["days"] = days
     payload["last_updated"] = now_str
     _write_json(breadth_path, payload)
@@ -158,7 +160,9 @@ def backfill_day(
     models_updated = 0
     breadth_counts: dict[str, dict[str, int]] = {m: {"strong": 0, "watch": 0, "caution": 0} for m in MODELS}
 
-    # Cache OHLCV once per ticker (scores differ by model only).
+    from daily_scanner import prefetch_indicator_dfs
+
+    prefetched = prefetch_indicator_dfs(tickers, period="6mo", sleep_s=max(0.15, sleep_s))
     bar_cache: dict[str, tuple[pd.DataFrame, int] | None] = {}
 
     for n, ticker in enumerate(tickers, 1):
@@ -166,16 +170,11 @@ def backfill_day(
         if not sym:
             continue
         if sym not in bar_cache:
-            try:
-                df = get_indicator_df(sym, period="6mo")
-            except Exception:
-                df = None
+            df = prefetched.get(sym)
             bi = _bar_index_for_date(df, target) if df is not None and len(df) >= MIN_OHLCV_BARS else None
             if bi is not None and bi < 2:
                 bi = None
             bar_cache[sym] = (df, bi) if bi is not None and df is not None else None
-            if sleep_s > 0:
-                time.sleep(sleep_s)
         cached = bar_cache.get(sym)
         if not cached:
             continue

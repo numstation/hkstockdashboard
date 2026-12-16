@@ -20,3 +20,12 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 # Wrangler 3.x requires boolean (array patterns need wrangler 4+).
 run_worker_first = true
+
+[ai]
+binding = "AI"
+
+[triggers]
+# Exact-minute Cloudflare Cron Triggers → repository_dispatch (eliminates GitHub 6–11h cron delay):
+# 1) HK cash session: Mon–Fri every 30m, 01:00–08:30 UTC (09:00–16:30 HKT)
+# 2) US cash session: Mon–Fri every 30m, 13:40–21:40 UTC (covers both EDT and EST market hours)
+crons = ["0,30 1-8 * * 1-5", "10,40 13-21 * * 1-5"]

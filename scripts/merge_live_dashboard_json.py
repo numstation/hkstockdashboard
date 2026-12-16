@@ -90,6 +90,19 @@ def _breadth_score(entry: dict, expected_total: int = 133) -> tuple:
     return (total_ok, bands, total)
 
 
+BREADTH_MAX_DATES = 500
+
+
+def _trim_breadth_days(days: list[dict], max_dates: int = BREADTH_MAX_DATES) -> list[dict]:
+    unique_dates = sorted(
+        {str(d.get("date", ""))[:10] for d in days if isinstance(d, dict) and len(str(d.get("date", ""))[:10]) == 10}
+    )
+    if len(unique_dates) <= max_dates:
+        return days
+    keep = set(unique_dates[-max_dates:])
+    return [d for d in days if isinstance(d, dict) and str(d.get("date", ""))[:10] in keep]
+
+
 def merge_breadth(repo: dict | None, live: dict | None, *, expected_total: int = 133, extra: dict | None = None) -> dict | None:
     if not isinstance(live, dict) and not isinstance(repo, dict) and not isinstance(extra, dict):
         return repo
@@ -112,9 +125,7 @@ def merge_breadth(repo: dict | None, live: dict | None, *, expected_total: int =
     if not days_map:
         return repo
     days = sorted(days_map.values(), key=lambda x: (str(x.get("date", "")), str(x.get("model", ""))))
-    if len(days) > 400:
-        days = days[-400:]
-    out["days"] = days
+    out["days"] = _trim_breadth_days(days, BREADTH_MAX_DATES)
     return out
 
 
@@ -223,8 +234,9 @@ def _merge_breadth_file(
     if not isinstance(merged, dict):
         return False
     after_dates = _sell_put_dates(merged)
-    if before_dates and not before_dates.issubset(after_dates):
-        lost = sorted(before_dates - after_dates)
+    expected_before = set(sorted(before_dates)[-BREADTH_MAX_DATES:])
+    if expected_before and not expected_before.issubset(after_dates):
+        lost = sorted(expected_before - after_dates)
         print(f"[merge] ERROR: {filename} would lose sell_put dates {lost}", file=sys.stderr)
         return False
     before = len((repo or {}).get("days") or [])

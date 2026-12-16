@@ -1326,8 +1326,10 @@ def export_daily_breadth_snapshot(
     days = [d for d in days if not (isinstance(d, dict) and d.get("date") == day and d.get("model") == model)]
     days.append(entry)
     days.sort(key=lambda x: (str(x.get("date", "")), str(x.get("model", ""))))
-    if len(days) > 400:
-        days = days[-400:]
+    unique_dates = sorted({str(d.get("date", ""))[:10] for d in days if isinstance(d, dict) and len(str(d.get("date", ""))[:10]) == 10})
+    if len(unique_dates) > 500:
+        keep_dates = set(unique_dates[-500:])
+        days = [d for d in days if isinstance(d, dict) and str(d.get("date", ""))[:10] in keep_dates]
     payload["days"] = days
     payload["last_updated"] = now_str
     payload["schema_version"] = schema_ver
