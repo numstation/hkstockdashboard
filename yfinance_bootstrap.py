@@ -49,11 +49,36 @@ def configure_cache() -> Path:
     return cache_dir
 
 
+_IMPERSONATE_PROFILES = ("chrome", "chrome120", "safari")
+_profile_idx = 0
+
+
 def _curl_session():
     """Session type that current yfinance expects for Yahoo API calls."""
+    global _profile_idx
     from curl_cffi import requests as cr
 
-    return cr.Session(impersonate="chrome")
+    profile = _IMPERSONATE_PROFILES[_profile_idx % len(_IMPERSONATE_PROFILES)]
+    _profile_idx += 1
+    try:
+        return cr.Session(impersonate=profile)
+    except Exception:
+        return cr.Session(impersonate="chrome")
+
+
+def rotate_session():
+    """Replace shared curl_cffi session after a Yahoo 429 / crumb failure."""
+    global _sess
+    try:
+        if _sess is not None and hasattr(_sess, "close"):
+            try:
+                _sess.close()
+            except Exception:
+                pass
+        _sess = _curl_session()
+    except Exception:
+        pass
+    return _sess
 
 
 def enable() -> None:
@@ -77,8 +102,12 @@ def enable() -> None:
         return _orig_ticker(ticker, *args, session=session, **kwargs)
 
     def download(*args, **kwargs):  # noqa: ANN002
-        kwargs.setdefault("session", _sess)
-        kwargs.setdefault("threads", False)
+        if kwargs.get("session") is None and _sess is not None:
+            kwargs["session"] = _sess
+            # Shared curl_cffi session is not thread-safe; enforce threads=False.
+            kwargs["threads"] = False
+        else:
+            kwargs.setdefault("threads", False)
         return _orig_download(*args, **kwargs)
 
     yf.Ticker = Ticker  # type: ignore[assignment]

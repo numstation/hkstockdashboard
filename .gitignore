@@ -6,8 +6,10 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-scan/
 venv/
 .cache/
+.pytest_cache/
 
 # Local automation logs / pid
 logs/

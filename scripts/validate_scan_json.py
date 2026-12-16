@@ -104,12 +104,67 @@ def check_hk_models_aligned() -> bool:
     return True
 
 
+def check_us_models_aligned() -> bool:
+    """All three US per-model scans should share universe size and same scan run."""
+    from datetime import datetime
+
+    us_files = [
+        ROOT / "daily_scan_us_sell_put.json",
+        ROOT / "daily_scan_us_buy_stock.json",
+        ROOT / "daily_scan_us_buy_put.json",
+    ]
+    rows = []
+    for path in us_files:
+        if not path.is_file():
+            print(f"  WARN: missing {path.name}", file=sys.stderr)
+            return False
+        data = json.loads(path.read_text(encoding="utf-8"))
+        scan = data.get("scan") if isinstance(data.get("scan"), dict) else {}
+        stocks = data.get("stocks") if isinstance(data.get("stocks"), list) else []
+        lu_raw = str(data.get("last_updated") or "")
+        lu_dt = None
+        try:
+            lu_dt = datetime.fromisoformat(lu_raw.replace("Z", "+00:00"))
+        except Exception:
+            pass
+        rows.append(
+            {
+                "name": path.name,
+                "total": scan.get("total") or len(stocks),
+                "lu": lu_raw,
+                "lu_dt": lu_dt,
+            }
+        )
+    totals = {r["total"] for r in rows}
+    if len(totals) > 1:
+        print(
+            "  ERROR: US model files disagree on universe total: "
+            + ", ".join(f"{r['name']}={r['total']}" for r in rows),
+            file=sys.stderr,
+        )
+        return False
+    dts = [r["lu_dt"] for r in rows if r["lu_dt"] is not None]
+    if len(dts) == len(rows) and (max(dts) - min(dts)).total_seconds() > 900:
+        print("  ERROR: US model files last_updated spread >15m", file=sys.stderr)
+        return False
+    print(f"  US models aligned: total={rows[-1]['total']} last_updated≈{rows[-1]['lu']}")
+    return True
+
+
 def main() -> int:
+    deploy_market = os.environ.get("DEPLOY_MARKET", "").strip().lower()
     min_ok = _min_ok()
-    print(f"validate_scan_json: SCAN_VALIDATE_MIN_OK={min_ok}")
+    if deploy_market == "us" and "SCAN_VALIDATE_MIN_OK" not in os.environ:
+        min_ok = 150
+    print(f"validate_scan_json: market={deploy_market or 'hk'} SCAN_VALIDATE_MIN_OK={min_ok}")
     env_list = os.environ.get("SCAN_VALIDATE_FILES", "").strip()
     if env_list:
         files = [ROOT / p.strip() for p in env_list.split(",") if p.strip()]
+    elif deploy_market == "us":
+        files = [
+            ROOT / "daily_scan_us_sell_put.json",
+            ROOT / "daily_scan_us.json",
+        ]
     else:
         files = [
             ROOT / "daily_scan_sell_put.json",
@@ -130,7 +185,11 @@ def main() -> int:
             scan = json.loads(path.read_text(encoding="utf-8")).get("scan") or {}
             if not scan.get("score_d1_date") and not scan.get("score_d2_date"):
                 print("  WARN: missing score_d1_date / score_d2_date (3-day scores)", file=sys.stderr)
-    if os.environ.get("SCAN_VALIDATE_SKIP_HK_ALIGN", "").strip() not in ("1", "true", "yes"):
+    is_us = deploy_market == "us" or all("daily_scan_us" in p.name for p in files)
+    if is_us:
+        if not check_us_models_aligned():
+            failed = True
+    elif os.environ.get("SCAN_VALIDATE_SKIP_HK_ALIGN", "").strip() not in ("1", "true", "yes"):
         if not check_hk_models_aligned():
             failed = True
     return 1 if failed else 0

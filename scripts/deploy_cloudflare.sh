@@ -23,7 +23,9 @@ HK_JSON_FILES=(
   daily_scan_buy_stock.json
   daily_scan_buy_put.json
   macro_snapshot.json
+  market_catalysts_hk.json
   signals_history.json
+  closed_transactions.json
   breadth_daily_history.json
   score_daily_history.json
   future_log.json
@@ -318,31 +320,42 @@ WRANGLER="$CF/node_modules/.bin/wrangler"
 if [[ ! -x "$WRANGLER" ]]; then
   WRANGLER="npx wrangler"
 fi
-( cd "$CF" && $WRANGLER deploy --config wrangler.toml )
-
-if [[ -n "${GITHUB_PAT:-}" ]]; then
-  echo "==> Sync Worker secret GITHUB_PAT (from env)"
-  printf '%s' "$GITHUB_PAT" | ( cd "$CF" && $WRANGLER secret put GITHUB_PAT --config wrangler.toml )
-else
-  echo "::warning:: DASHBOARD_GITHUB_PAT not set — Scan only button will fail until repo secret DASHBOARD_GITHUB_PAT is added"
+if ! ( cd "$CF" && $WRANGLER deploy --config wrangler.toml ); then
+  echo "::warning:: Primary deploy with [ai] binding failed — retrying without [ai] binding so dashboard data stays fresh (ensure CLOUDFLARE_API_TOKEN has Workers Scripts:Edit / Workers AI permissions)"
+  TMP_TOML="$CF/.wrangler.noai.toml"
+  awk '/^\[ai\]/{skip=1; next} /^\[/{skip=0} !skip' "$CF/wrangler.toml" > "$TMP_TOML"
+  trap 'rm -f "$TMP_TOML"' EXIT
+  ( cd "$CF" && $WRANGLER deploy --config "$TMP_TOML" )
+  rm -f "$TMP_TOML"
 fi
 
-if [[ -n "${REFRESH_SECRET:-}" ]]; then
-  echo "==> Sync Worker secret REFRESH_SECRET"
-  printf '%s' "$REFRESH_SECRET" | ( cd "$CF" && $WRANGLER secret put REFRESH_SECRET --config wrangler.toml )
-fi
-
-if [[ -n "${ANALYSIS_API_URL:-}" ]]; then
-  if grep -q '^ANALYSIS_API_URL\s*=' "$CF/wrangler.toml" 2>/dev/null; then
-    echo "==> ANALYSIS_API_URL already in wrangler.toml [vars] — skip secret put"
+if [[ "${SYNC_WORKER_SECRETS:-1}" == "1" ]]; then
+  if [[ -n "${GITHUB_PAT:-}" ]]; then
+    echo "==> Sync Worker secret GITHUB_PAT (from env)"
+    printf '%s' "$GITHUB_PAT" | ( cd "$CF" && $WRANGLER secret put GITHUB_PAT --config wrangler.toml )
   else
-    echo "==> Sync Worker secret ANALYSIS_API_URL (Railway analysis API)"
-    printf '%s' "$ANALYSIS_API_URL" | ( cd "$CF" && $WRANGLER secret put ANALYSIS_API_URL --config wrangler.toml )
+    echo "::warning:: DASHBOARD_GITHUB_PAT not set — Scan only button will fail until repo secret DASHBOARD_GITHUB_PAT is added"
   fi
-elif grep -q '^ANALYSIS_API_URL\s*=' "$CF/wrangler.toml" 2>/dev/null; then
-  echo "==> ANALYSIS_API_URL from wrangler.toml [vars]"
+
+  if [[ -n "${REFRESH_SECRET:-}" ]]; then
+    echo "==> Sync Worker secret REFRESH_SECRET"
+    printf '%s' "$REFRESH_SECRET" | ( cd "$CF" && $WRANGLER secret put REFRESH_SECRET --config wrangler.toml )
+  fi
+
+  if [[ -n "${ANALYSIS_API_URL:-}" ]]; then
+    if grep -q '^ANALYSIS_API_URL\s*=' "$CF/wrangler.toml" 2>/dev/null; then
+      echo "==> ANALYSIS_API_URL already in wrangler.toml [vars] — skip secret put"
+    else
+      echo "==> Sync Worker secret ANALYSIS_API_URL (Railway analysis API)"
+      printf '%s' "$ANALYSIS_API_URL" | ( cd "$CF" && $WRANGLER secret put ANALYSIS_API_URL --config wrangler.toml )
+    fi
+  elif grep -q '^ANALYSIS_API_URL\s*=' "$CF/wrangler.toml" 2>/dev/null; then
+    echo "==> ANALYSIS_API_URL from wrangler.toml [vars]"
+  else
+    echo "::notice:: ANALYSIS_API_URL not set — HK Stock Hunter Pro tab needs Railway URL (see RAILWAY_DEPLOY.md)"
+  fi
 else
-  echo "::notice:: ANALYSIS_API_URL not set — HK Stock Hunter Pro tab needs Railway URL (see RAILWAY_DEPLOY.md)"
+  echo "==> Routine automated deploy (SYNC_WORKER_SECRETS=0) — existing Worker secrets preserved"
 fi
 
 echo "Done (${DEPLOY_MARKET}). Open:"

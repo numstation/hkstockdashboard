@@ -1017,6 +1017,124 @@
         width: auto;
       }
     }
+    /* Cloudflare Workers AI — Market Briefing & Per-Stock Verdict */
+    .ai-brief-card {
+      margin-top: 14px;
+      background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
+      border: 1px solid rgba(15, 118, 110, 0.28);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-card);
+    }
+    .ai-brief-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ai-brief-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ai-brief-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #0f766e;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .ai-brief-meta { font-size: 12px; color: var(--muted); }
+    .ai-brief-actions { display: flex; align-items: center; gap: 6px; }
+    .ai-brief-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(15, 118, 110, 0.22);
+      font-size: 13.5px;
+      line-height: 1.68;
+      color: var(--text);
+    }
+    .ai-brief-body.collapsed { display: none; }
+    .ai-md p { margin: 0 0 8px; }
+    .ai-md p:last-child { margin-bottom: 0; }
+    .ai-md strong { color: #0f766e; font-weight: 600; }
+    .ai-loading { color: var(--muted); font-size: 13px; }
+    .btn-ai {
+      border: 1px solid rgba(15, 118, 110, 0.38);
+      background: #f0fdfa;
+      color: #0f766e;
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-ai:hover:not(:disabled) { background: #ccfbf1; border-color: #0f766e; }
+    .btn-ai:disabled { opacity: 0.55; cursor: not-allowed; }
+    .row-ai-actions { display: inline-flex; align-items: center; gap: 6px; }
+    .ai-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .ai-modal.open { display: flex; }
+    .ai-modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(28, 25, 23, 0.48);
+      backdrop-filter: blur(2px);
+    }
+    .ai-modal-panel {
+      position: relative;
+      z-index: 1;
+      width: min(640px, 100%);
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 45px rgba(28, 25, 23, 0.22);
+    }
+    .ai-modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    .ai-modal-title { margin: 0; font-size: 1.08rem; font-weight: 700; color: var(--text); }
+    .ai-modal-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .ai-cross-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .ai-cross-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .ai-modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
   </style>
 </head>
 <body class="market-us">
@@ -1024,6 +1142,24 @@
     <div class="macro-ticker-track">
       <div id="macroTickerScroll" class="macro-ticker-scroll">
         <span class="macro-ticker-placeholder">載入宏觀快訊（S&amp;P · NASDAQ · 10Y · DXY · VIX）…</span>
+      </div>
+    </div>
+  </div>
+  <div id="aiVerdictModal" class="ai-modal" aria-hidden="true">
+    <div class="ai-modal-backdrop" id="aiModalBackdrop"></div>
+    <div class="ai-modal-panel" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+      <div class="ai-modal-head">
+        <div>
+          <h3 id="aiModalTitle" class="ai-modal-title">✨ AI 美股個股深度診斷</h3>
+          <div id="aiModalSub" class="ai-modal-sub">Workers AI 量化與期權策略評估</div>
+        </div>
+        <button type="button" id="aiModalClose" class="btn-sm" aria-label="關閉">✕</button>
+      </div>
+      <div id="aiModalCrossPills" class="ai-cross-pills"></div>
+      <div id="aiModalBody" class="ai-md" style="font-size:13.5px;line-height:1.7;"></div>
+      <div class="ai-modal-foot">
+        <button type="button" id="aiModalRefreshBtn" class="btn-ai">🔄 重新分析</button>
+        <button type="button" id="aiModalCopyBtn" class="btn-sm">📋 複製結論</button>
       </div>
     </div>
   </div>
@@ -1049,6 +1185,22 @@
       <div class="card"><div class="k">Total</div><div id="total" class="v">0</div></div>
       <div class="card"><div class="k">強弱分佈</div><div class="v" style="font-size:16px"><span id="buyPill" class="pill buy">強勢 0</span> <span id="waitPill" class="pill wait">觀望 0</span> <span id="sellPill" class="pill sell">危險 0</span></div><div id="pillHint" class="muted" style="font-size:11px;margin-top:6px">綠＝強勢 · 橙＝觀望 · 紅＝危險</div></div>
       <div class="card"><div class="k">Schema Version</div><div id="schemaVersion" class="v" style="font-size:16px">-</div></div>
+    </div>
+
+    <div id="aiBriefCard" class="ai-brief-card" role="region" aria-label="AI 美股大市與策略解讀">
+      <div class="ai-brief-head">
+        <div class="ai-brief-title-wrap">
+          <span class="ai-brief-badge">✨ AI 美股大市與策略解讀</span>
+          <span id="aiBriefMeta" class="ai-brief-meta">結合 S&amp;P / Nasdaq / VIX、近 5 日市寬與焦點強勢股即時生成</span>
+        </div>
+        <div class="ai-brief-actions">
+          <button type="button" id="aiBriefRefreshBtn" class="btn-ai">✨ 生成解讀</button>
+          <button type="button" id="aiBriefToggleBtn" class="btn-sm">收起</button>
+        </div>
+      </div>
+      <div id="aiBriefBody" class="ai-brief-body ai-md">
+        <div class="ai-loading">正在載入 AI 美股策略摘要…</div>
+      </div>
     </div>
 
     <div id="chartDashboard" class="chart-dash">
@@ -1111,7 +1263,7 @@
               <th data-key="macd_hist">Hist #</th>
               <th data-key="rs_20d">RS 20d</th>
               <th data-key="vwap">VWAP</th>
-              <th class="th-nosort">策略／複製</th>
+              <th class="th-nosort">AI 診斷／提示</th>
             </tr>
           </thead>
           <tbody id="stocksTbody"></tbody>
@@ -1814,6 +1966,14 @@ ${tail}`;
           <td>${vwap}</td>
           <td></td>
         `;
+        const actWrap = document.createElement("div");
+        actWrap.className = "row-ai-actions";
+        const aiBtn = document.createElement("button");
+        aiBtn.type = "button";
+        aiBtn.className = "btn-ai";
+        aiBtn.textContent = "✨ AI 診斷";
+        aiBtn.title = "使用 Cloudflare Workers AI 即時深度診斷此股";
+        aiBtn.addEventListener("click", () => openAiStockModal(r));
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn-sm";
@@ -1822,9 +1982,11 @@ ${tail}`;
         btn.addEventListener("click", () => {
           copyToClipboard(buildAiPrompt(r));
           btn.textContent = "已複製";
-          setTimeout(() => { btn.textContent = "複製"; }, 1600);
+          setTimeout(() => { btn.textContent = "複製提示"; }, 1600);
         });
-        tr.lastElementChild.appendChild(btn);
+        actWrap.appendChild(aiBtn);
+        actWrap.appendChild(btn);
+        tr.lastElementChild.appendChild(actWrap);
         tbody.appendChild(tr);
       }
     }
@@ -4991,6 +5153,7 @@ ${tail}`;
         console.error("Overview charts failed:", err);
       }
       if (dailyScanJsonOk) renderHistoryTable();
+      loadAiMarketBrief(false);
       } catch (err) {
         console.error("loadData failed:", err);
         setEmptyState(
@@ -5000,6 +5163,187 @@ ${tail}`;
         );
       }
     }
+
+    let _aiModalCurrentRow = null;
+    let _aiModalLastText = "";
+    let _aiBriefReqSeq = 0;
+
+    function formatAiMarkdownHtml(raw) {
+      const safe = escapeHtml(String(raw || "").trim());
+      if (!safe) return "<p class='muted'>暫無內容。</p>";
+      const withBold = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      return withBold
+        .split(/\n{2,}/)
+        .map((block) => "<p>" + block.replace(/\n/g, "<br>") + "</p>")
+        .join("");
+    }
+
+    function shortAiModelName(m) {
+      const s = String(m || "");
+      if (!s) return "Workers AI";
+      return s.split("/").pop() || s;
+    }
+
+    async function loadAiMarketBrief(force = false) {
+      const bodyEl = document.getElementById("aiBriefBody");
+      const metaEl = document.getElementById("aiBriefMeta");
+      const btnEl = document.getElementById("aiBriefRefreshBtn");
+      if (!bodyEl) return;
+      const seq = ++_aiBriefReqSeq;
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "生成中…";
+      }
+      bodyEl.innerHTML = '<div class="ai-loading">✨ Workers AI 正在綜合美股指數、市寬與焦點強勢股生成策略解讀…</div>';
+      try {
+        const q = new URLSearchParams({
+          market: DASHBOARD_MARKET,
+          model: activeScoreModel || "sell_put",
+        });
+        if (force) q.set("force", "1");
+        const res = await fetch("/api/ai/market-brief?" + q.toString(), { cache: "no-store" });
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) {
+          throw new Error("worker_api_unavailable");
+        }
+        const data = await res.json();
+        if (seq !== _aiBriefReqSeq) return;
+        if (!res.ok || !data.ok) {
+          throw new Error(data.message || data.error || "AI 服務暫時無法使用");
+        }
+        bodyEl.innerHTML = formatAiMarkdownHtml(data.briefing);
+        if (metaEl) {
+          metaEl.textContent =
+            (data.strategy_label || activeScoreModel) +
+            " · " +
+            shortAiModelName(data.ai_model) +
+            (data.cached ? " · 快取" : " · 即時生成");
+        }
+        if (btnEl) btnEl.textContent = "🔄 重新生成";
+      } catch (err) {
+        if (seq !== _aiBriefReqSeq) return;
+        const msg = err && err.message === "worker_api_unavailable"
+          ? "AI 摘要需透過 Cloudflare Worker 線上環境執行；本機預覽時仍可使用各列「複製提示」。"
+          : "AI 摘要暫時無法載入：" + escapeHtml(String(err?.message || err));
+        bodyEl.innerHTML = '<div class="muted" style="font-size:12.5px;">' + msg + "</div>";
+        if (btnEl) btnEl.textContent = "✨ 重試解讀";
+      } finally {
+        if (seq === _aiBriefReqSeq && btnEl) btnEl.disabled = false;
+      }
+    }
+
+    async function fetchAiStockVerdictForModal(row, force = false) {
+      const bodyEl = document.getElementById("aiModalBody");
+      const subEl = document.getElementById("aiModalSub");
+      const pillsEl = document.getElementById("aiModalCrossPills");
+      const refreshBtn = document.getElementById("aiModalRefreshBtn");
+      if (!bodyEl || !row) return;
+      const ticker = String(row.ticker ?? row.Ticker ?? "").trim();
+      const name = String(row.stock_name ?? row.name ?? "").trim();
+      _aiModalLastText = "";
+      if (refreshBtn) refreshBtn.disabled = true;
+      bodyEl.innerHTML = '<div class="ai-loading">✨ Workers AI 正在交叉比對三模型評分與量價指標…</div>';
+      if (pillsEl) pillsEl.innerHTML = "";
+      try {
+        const res = await fetch("/api/ai/stock-verdict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            market: DASHBOARD_MARKET,
+            ticker,
+            score_model: activeScoreModel || "sell_put",
+            stock: row,
+            force,
+          }),
+        });
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) throw new Error("請於 Cloudflare 線上環境使用即時 AI 診斷。");
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.message || data.error || "AI 診斷失敗");
+        _aiModalLastText = data.verdict || "";
+        bodyEl.innerHTML = formatAiMarkdownHtml(_aiModalLastText);
+        if (subEl) {
+          subEl.textContent =
+            shortAiModelName(data.ai_model) +
+            " · 現價 " +
+            fmtNum(row.close ?? row.Close, 2) +
+            (data.cached ? " · 快取" : " · 即時診斷");
+        }
+        if (pillsEl && data.cross_models) {
+          const cm = data.cross_models;
+          const items = [
+            ["Sell Put 收租", cm.sell_put],
+            ["Buy Stock 爆發", cm.buy_stock],
+            ["Buy Put 造淡", cm.buy_put],
+          ];
+          pillsEl.innerHTML = items
+            .filter(([, v]) => v != null)
+            .map(([lbl, v]) => `<span class="ai-cross-pill">${escapeHtml(lbl)}: <strong>${escapeHtml(String(v))}</strong>/100</span>`)
+            .join("");
+        }
+      } catch (err) {
+        bodyEl.innerHTML =
+          '<div class="muted">' + escapeHtml(String(err?.message || err)) + "</div>";
+      } finally {
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    }
+
+    function openAiStockModal(row) {
+      const modal = document.getElementById("aiVerdictModal");
+      const titleEl = document.getElementById("aiModalTitle");
+      if (!modal || !row) return;
+      _aiModalCurrentRow = row;
+      const ticker = String(row.ticker ?? row.Ticker ?? "").trim();
+      const name = String(row.stock_name ?? row.name ?? usStockNameMap[ticker.toUpperCase()] ?? "").trim();
+      if (titleEl) {
+        titleEl.textContent = "✨ " + ticker + (name ? " · " + name : "") + " — AI 深度診斷";
+      }
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+      fetchAiStockVerdictForModal(row, false);
+    }
+
+    function closeAiStockModal() {
+      const modal = document.getElementById("aiVerdictModal");
+      if (!modal) return;
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    document.getElementById("aiBriefRefreshBtn")?.addEventListener("click", () => {
+      const bodyEl = document.getElementById("aiBriefBody");
+      const toggleBtn = document.getElementById("aiBriefToggleBtn");
+      if (bodyEl && bodyEl.classList.contains("collapsed")) {
+        bodyEl.classList.remove("collapsed");
+        if (toggleBtn) toggleBtn.textContent = "收起";
+      }
+      loadAiMarketBrief(true);
+    });
+    document.getElementById("aiBriefToggleBtn")?.addEventListener("click", () => {
+      const bodyEl = document.getElementById("aiBriefBody");
+      const toggleBtn = document.getElementById("aiBriefToggleBtn");
+      if (!bodyEl) return;
+      const collapsed = bodyEl.classList.toggle("collapsed");
+      if (toggleBtn) toggleBtn.textContent = collapsed ? "展開" : "收起";
+    });
+    document.getElementById("aiModalClose")?.addEventListener("click", closeAiStockModal);
+    document.getElementById("aiModalBackdrop")?.addEventListener("click", closeAiStockModal);
+    document.getElementById("aiModalRefreshBtn")?.addEventListener("click", () => {
+      if (_aiModalCurrentRow) fetchAiStockVerdictForModal(_aiModalCurrentRow, true);
+    });
+    document.getElementById("aiModalCopyBtn")?.addEventListener("click", () => {
+      if (!_aiModalLastText) return;
+      copyToClipboard(_aiModalLastText);
+      const b = document.getElementById("aiModalCopyBtn");
+      if (b) {
+        b.textContent = "✓ 已複製";
+        setTimeout(() => { b.textContent = "📋 複製結論"; }, 1600);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAiStockModal();
+    });
 
     document.getElementById("reloadBtn").addEventListener("click", loadData);
     document.getElementById("scanRefreshBtn")?.addEventListener("click", triggerScanRefresh);
