@@ -52,7 +52,7 @@
     .scan-refresh-status {
       font-size: 11px; color: var(--muted); max-width: 11rem; line-height: 1.35; text-align: right;
     }
-    .cards { margin-top: 20px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+    .cards { margin-top: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--line);
@@ -147,6 +147,32 @@
     .muted { color: var(--muted); }
     .empty { padding: 24px; color: var(--muted); }
     .footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
+    .chart-dash--hidden { display: none !important; }
+    .chart-dash-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .chart-dash-head h3 {
+      margin: 0;
+      padding: 0;
+      border: none;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      line-height: 1.35;
+    }
+    .chart-dash-hint {
+      margin: 12px 0 0;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
     .tabs { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; }
     .tab-btn {
       border: 1px solid var(--line);
@@ -1144,6 +1170,114 @@
       padding-top: 10px;
       border-top: 1px solid var(--line);
     }
+    /* HK/US Stock Hunter Pro tab */
+    #hunterTab .hunter-shell { padding: 8px 12px 20px; }
+    #hunterTab .hunter-toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
+    }
+    #hunterTab .hunter-input {
+      flex: 1 1 160px; min-width: 140px; max-width: 280px;
+      padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px;
+    }
+    #hunterTab .hunter-hero {
+      display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: start;
+      padding: 16px; border-radius: 12px; border: 1px solid var(--line);
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #e2e8f0; margin-bottom: 14px;
+    }
+    #hunterTab .hunter-hero-name { font-size: 1.35rem; font-weight: 700; }
+    #hunterTab .hunter-hero-code { color: #94a3b8; font-size: 0.95rem; margin-top: 2px; }
+    #hunterTab .hunter-hero-price { font-size: 2rem; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+    #hunterTab .hunter-hero-chg { text-align: right; font-size: 0.95rem; font-weight: 600; }
+    #hunterTab .hunter-rating {
+      display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 999px;
+      font-size: 0.82rem; font-weight: 700; border: 1px solid rgba(148,163,184,0.35);
+    }
+    #hunterTab .hunter-rating.buy { color: #6ee7b7; border-color: #10b981; background: rgba(16,185,129,0.12); }
+    #hunterTab .hunter-rating.hold { color: #fcd34d; border-color: #f59e0b; background: rgba(245,158,11,0.12); }
+    #hunterTab .hunter-rating.sell { color: #fca5a5; border-color: #ef4444; background: rgba(239,68,68,0.12); }
+    #hunterTab .hunter-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px;
+    }
+    #hunterTab .hunter-card {
+      border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--card);
+    }
+    #hunterTab .hunter-card h4 { margin: 0 0 10px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    #hunterTab .hunter-factor-row { margin-bottom: 8px; }
+    #hunterTab .hunter-factor-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+    #hunterTab .hunter-factor-bar { height: 8px; background: #e7e5e4; border-radius: 999px; overflow: hidden; }
+    #hunterTab .hunter-factor-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0f766e, #14b8a6); }
+    #hunterTab .hunter-composite {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(120,113,108,0.15);
+    }
+    #hunterTab .hunter-composite-val { font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f766e; }
+    #hunterTab .hunter-composite-sub { font-size: 11px; color: var(--muted); }
+    #hunterTab .hunter-risk-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+    #hunterTab .hunter-risk-gauge {
+      position: relative; width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
+      background: conic-gradient(var(--risk-color, #fb923c) calc(var(--risk-pct, 0) * 1%), #e7e5e4 0);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #hunterTab .hunter-risk-gauge::after {
+      content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--card);
+    }
+    #hunterTab .hunter-risk-gauge-val {
+      position: relative; z-index: 1; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums;
+      color: var(--risk-color, #fb923c);
+    }
+    #hunterTab .hunter-risk-meta { flex: 1; min-width: 0; }
+    #hunterTab .hunter-risk-badge {
+      display: inline-block; margin-top: 4px; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; border: 1px solid var(--risk-color, #fb923c);
+      color: var(--risk-color, #fb923c); background: color-mix(in srgb, var(--risk-color, #fb923c) 12%, transparent);
+    }
+    #hunterTab .hunter-risk-track {
+      margin-top: 8px; height: 6px; background: #e7e5e4; border-radius: 999px; overflow: hidden;
+    }
+    #hunterTab .hunter-risk-track-fill { height: 100%; border-radius: 999px; background: var(--risk-color, #fb923c); }
+    #hunterTab .hunter-risk-tiles {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;
+    }
+    #hunterTab .hunter-risk-tile {
+      text-align: center; padding: 8px 4px; border-radius: 10px; border: 1px solid rgba(120,113,108,0.2);
+      background: rgba(248,250,252,0.7);
+    }
+    #hunterTab .hunter-risk-tile-label { font-size: 0.62rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+    #hunterTab .hunter-risk-tile-val { font-size: 1.15rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    #hunterTab .hunter-risk-tile-wt { font-size: 0.65rem; color: var(--muted); margin-top: 1px; }
+    #hunterTab .hunter-risk-bar-row { margin-bottom: 7px; }
+    #hunterTab .hunter-risk-bar-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 2px; color: var(--muted); }
+    #hunterTab .hunter-risk-bar { height: 6px; background: #e7e5e4; border-radius: 999px; overflow: hidden; }
+    #hunterTab .hunter-risk-bar-fill { height: 100%; border-radius: 999px; }
+    #hunterTab .hunter-ind-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px;
+    }
+    #hunterTab .hunter-ind-tile {
+      padding: 8px 6px; border-radius: 10px; border: 1px solid rgba(120,113,108,0.16);
+      background: rgba(248,250,252,0.65); text-align: center;
+    }
+    #hunterTab .hunter-ind-tile-label { font-size: 0.62rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+    #hunterTab .hunter-ind-tile-val { font-size: 1.05rem; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    #hunterTab .hunter-ind-tile-hint { font-size: 0.6rem; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+    #hunterTab .hunter-ind-tile.positive { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08); }
+    #hunterTab .hunter-ind-tile.negative { border-color: rgba(239,68,68,0.35); background: rgba(239,68,68,0.08); }
+    #hunterTab .hunter-ind-tile.neutral { border-color: rgba(245,158,11,0.35); background: rgba(245,158,11,0.08); }
+    #hunterTab .hunter-report-hidden { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    #hunterTab .hunter-status { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+    #hunterTab .hunter-status.err { color: var(--bad); }
+    .hunter-ai-box {
+      margin-bottom: 14px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(15, 118, 110, 0.35);
+      background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.68;
+      box-shadow: var(--shadow-card);
+    }
+    .hunter-ai-box strong { color: #0f766e; font-weight: 600; }
+    .footer-version { opacity: 0.72; font-size: 11px; margin-left: 6px; }
   </style>
 </head>
 <body class="market-us">
@@ -1193,7 +1327,6 @@
       <div class="card"><div class="k">Strategy</div><div id="strategy" class="v" style="font-size:16px">-</div></div>
       <div class="card"><div class="k">Total</div><div id="total" class="v">0</div></div>
       <div class="card"><div class="k">強弱分佈</div><div class="v" style="font-size:16px"><span id="buyPill" class="pill buy">強勢 0</span> <span id="waitPill" class="pill wait">觀望 0</span> <span id="sellPill" class="pill sell">危險 0</span></div><div id="pillHint" class="muted" style="font-size:11px;margin-top:6px">綠＝強勢 · 橙＝觀望 · 紅＝危險</div></div>
-      <div class="card"><div class="k">Schema Version</div><div id="schemaVersion" class="v" style="font-size:16px">-</div></div>
     </div>
 
     <div id="aiBriefCard" class="ai-brief-card" role="region" aria-label="AI 美股大市與策略解讀">
@@ -1212,8 +1345,13 @@
       </div>
     </div>
 
-    <div id="chartDashboard" class="chart-dash">
-      <h3>市場快照圖表（本輪掃描 · 訊號歷史）</h3>
+    <p id="chartModeHint" class="chart-dash-hint">點上方策略按鈕（Sell Put／Buy Stock／Buy Put）以顯示對應市場快照圖表。</p>
+
+    <div id="chartDashboard" class="chart-dash chart-dash--hidden">
+      <div class="chart-dash-head">
+        <h3 id="chartDashboardTitle">市場快照圖表</h3>
+        <button type="button" id="chartDashboardClose" class="btn-sm" aria-label="收起圖表">收起</button>
+      </div>
       <div class="chart-grid-3">
         <div class="chart-cell"><div class="ttl">訊號分佈</div><canvas id="chSignalPie" aria-label="Signals pie chart"></canvas></div>
         <div class="chart-cell chart-cell--rank"><div class="ttl">強勢股綜合評分排行 (Top 10)</div><canvas id="chRsiBar" aria-label="Top 10 quant score ranking"></canvas></div>
@@ -1225,14 +1363,14 @@
         <div class="chart-cell"><div class="ttl">尋寶象限圖：趨勢強度 vs 爆發量 (ADX vs RVOL)</div><canvas id="chScatter" aria-label="ADX vs RVOL quadrant"></canvas></div>
       </div>
       <p class="muted" style="margin:12px 0 0;font-size:11px;line-height:1.5;">
-        VIX／DXY／市寬等由「大佬三原色」Macro 分頁讀取共用 <code>macro_snapshot.json</code>（與 HK 版同步）；北水卡片已隱藏。</p>
+        圖表隨目前策略引擎更新；VIX／DXY／市寬等見「大市風向」（共用 <code>macro_snapshot.json</code>）。</p>
     </div>
 
     <div class="tabs">
-      <button class="tab-btn active" data-tab="activeTab">🎯 技術儀表</button>
-      <button class="tab-btn" data-tab="historyTab">💯 Full Market History</button>
-      <button class="tab-btn" data-tab="logTab">📝 Future Log</button>
-      <button class="tab-btn" data-tab="macroTab">大佬三原色</button>
+      <button class="tab-btn active" data-tab="activeTab">股票龍虎榜</button>
+      <button class="tab-btn" data-tab="historyTab">入市推介</button>
+      <button class="tab-btn" data-tab="macroTab">大市風向</button>
+      <button class="tab-btn" data-tab="hunterTab">個股追擊</button>
     </div>
 
     <section id="activeTab" class="tab-panel active">
@@ -1285,7 +1423,7 @@
 
     <section id="historyTab" class="tab-panel">
       <div class="table-wrap history-scroll">
-        <h3 class="section-title" style="padding: 12px 12px 0;">觸發式實盤覆盤（進場日 vs 現價）</h3>
+        <h3 class="section-title" style="padding: 12px 12px 0;">入市推介</h3>
         <p id="historyRulesHint" class="muted" style="padding: 0 12px 10px; margin: 0; font-size: 12px; line-height: 1.55;"></p>
         <div id="historySummary" class="muted" style="padding: 0 12px 10px; font-size: 12px; display: none;"></div>
         <div class="toolbar toolbar-responsive">
@@ -1316,12 +1454,12 @@
         </table>
         </div>
         <p class="table-x-scroll-hint muted">← 左右滑動查看更多欄位 →</p>
-        <div id="historyEmpty" class="empty" style="display:none;">No `signals_history.json` yet.</div>
+        <div id="historyEmpty" class="empty" style="display:none;">No `signals_history_us.json` yet.</div>
 
         <details id="closedTransactionsPanel" class="closed-log-section" open>
           <summary>⚖️ 歷史平倉戰績 (Closed Transactions Log) <span id="closedCountBadge" class="muted" style="font-weight:500;"></span></summary>
           <p class="muted" style="margin: 0 0 10px; font-size: 12px; line-height: 1.55;">
-            觸發止蝕／止賺規則後自動移出「持倉中」列表；紀錄存於本機瀏覽器（換裝置或清除快取會重置）。
+            觸發止蝕／止賺規則後自動移出「持倉中」列表；優先讀取 <code>closed_transactions_us.json</code>（跨裝置），本機瀏覽器作後備。
           </p>
           <div class="table-x-scroll" role="region" aria-label="歷史平倉表（可左右滑動）">
             <table id="closedTransactionsTable">
@@ -1345,7 +1483,7 @@
       </div>
     </section>
 
-    <section id="logTab" class="tab-panel">
+    <section id="logTab" class="tab-panel" hidden aria-hidden="true">
       <div class="table-wrap">
         <h3 class="section-title" style="padding: 12px 12px 0;">Execution / Future Log</h3>
         <div class="toolbar">
@@ -1371,7 +1509,7 @@
     <section id="macroTab" class="tab-panel">
       <div class="table-wrap macro-tab-shell" id="macroTabShell">
         <div class="macro-panel-head">
-          <h3 class="section-title" style="margin:0;">大佬三原色</h3>
+          <h3 class="section-title" style="margin:0;">大市風向</h3>
           <span id="macroSub" class="macro-sub-compact"></span>
         </div>
         <div id="macroGlobalBanner" class="macro-global-banner macro-skeleton" style="display:none;" role="status" aria-live="polite"></div>
@@ -1429,8 +1567,43 @@
       </div>
     </section>
 
+    <section id="hunterTab" class="tab-panel">
+      <div class="hunter-shell">
+        <p class="news-tab-lead" style="margin-left:0;">
+          輸入任意美股／港股代碼，即時技術分析、多因子評分、風險雷達，並內建 Workers AI 深度診斷。
+        </p>
+        <div class="hunter-toolbar">
+          <input type="text" id="hunterCodeInput" class="hunter-input" placeholder="AAPL、NVDA、TSLA、700…" autocomplete="off" />
+          <button type="button" class="btn btn-primary" id="hunterAnalyzeBtn">分析</button>
+          <button type="button" class="btn btn-ai" id="hunterAiLiveBtn" disabled>✨ AI 深度診斷</button>
+          <button type="button" class="btn btn-sm" id="hunterCopyBtn" disabled title="複製完整量化報告提示詞">複製報告</button>
+        </div>
+        <p id="hunterStatus" class="hunter-status"></p>
+        <textarea id="hunterReportText" class="hunter-report-hidden" readonly aria-hidden="true" tabindex="-1"></textarea>
+        <div id="hunterResults" style="display:none;">
+          <div id="hunterAiVerdictCard" class="hunter-ai-box ai-md" style="display:none;"></div>
+          <div class="hunter-hero" id="hunterHero"></div>
+          <div class="hunter-grid">
+            <div class="hunter-card" id="hunterFactorsCard">
+              <h4>Multi-Factor Quant · 多因子</h4>
+              <div id="hunterFactorsBody"></div>
+            </div>
+            <div class="hunter-card" id="hunterRiskCard">
+              <h4>Risk-Exit Radar · 倉位危險</h4>
+              <div id="hunterRiskBody"></div>
+            </div>
+            <div class="hunter-card">
+              <h4>Key Indicators · 技術指標</h4>
+              <div id="hunterIndicatorsBody"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <div class="footer">
       圖表 Chart.js · Macro（macro_snapshot）· TradingView 外連。
+      <span id="footerSchemaVersion" class="footer-version"></span>
     </div>
   </div>
 
@@ -5098,7 +5271,8 @@ ${tail}`;
       } else {
         dailyScanJsonOk = true;
         setEmptyState("emptyState", false);
-        document.getElementById("schemaVersion").textContent = data.schema_version ?? "-";
+        const fsv = document.getElementById("footerSchemaVersion");
+        if (fsv) fsv.textContent = data.schema_version != null ? `· v${data.schema_version}` : "";
         const lastUpEl = document.getElementById("lastUpdated");
         lastUpEl.textContent = fmtDateLocal(data.last_updated);
         if (data.last_updated) lastScanUpdatedIso = String(data.last_updated);
@@ -5157,7 +5331,11 @@ ${tail}`;
         console.error("Dashboard secondary load failed:", err);
       }
       try {
-        renderOverviewCharts(rows, historySignals, breadthDailyHistory);
+        if (_chartDashboardVisible) {
+          renderOverviewCharts(rows, historySignals, breadthDailyHistory);
+        } else {
+          destroyCharts(_chartsOverview);
+        }
       } catch (err) {
         console.error("Overview charts failed:", err);
       }
@@ -5172,6 +5350,334 @@ ${tail}`;
         );
       }
     }
+
+    let _chartDashboardVisible = false;
+
+    function showChartDashboard() {
+      _chartDashboardVisible = true;
+      const el = document.getElementById("chartDashboard");
+      if (el) el.classList.remove("chart-dash--hidden");
+      const hint = document.getElementById("chartModeHint");
+      if (hint) hint.style.display = "none";
+      const ttl = document.getElementById("chartDashboardTitle");
+      if (ttl) {
+        const lbl = activeScoreModel === "buy_stock" ? "Buy Stock 極限爆發" : activeScoreModel === "buy_put" ? "Buy Put 恐慌破底" : "Sell Put 穩健收租";
+        ttl.textContent = "市場快照圖表（" + lbl + "）";
+      }
+    }
+
+    function hideChartDashboard() {
+      _chartDashboardVisible = false;
+      const el = document.getElementById("chartDashboard");
+      if (el) el.classList.add("chart-dash--hidden");
+      const hint = document.getElementById("chartModeHint");
+      if (hint) hint.style.display = "block";
+      destroyCharts(_chartsOverview);
+    }
+
+    let _hunterLastReport = "";
+    let _hunterLastData = null;
+
+    function hunterRatingClass(r) {
+      const s = String(r || "").toUpperCase();
+      if (s.includes("STRONG") || s.includes("BUY")) return "buy";
+      if (s.includes("CAUTION") || s.includes("SELL") || s.includes("AVOID")) return "sell";
+      return "hold";
+    }
+
+    function hunterFactorBar(label, val, fill) {
+      const v = Math.max(0, Math.min(10, Number(val) || 0));
+      const pct = (v / 10) * 100;
+      return (
+        '<div class="hunter-factor-row">' +
+        '<div class="hunter-factor-label"><span>' + label + "</span><span>" + v.toFixed(1) + "/10</span></div>" +
+        '<div class="hunter-factor-bar"><div class="hunter-factor-fill" style="width:' + pct + "%;background:linear-gradient(90deg," + fill + ",color-mix(in srgb," + fill + ' 70%, white))"></div></div></div>'
+      );
+    }
+
+    function hunterRiskColor(score) {
+      const s = Number(score);
+      if (!Number.isFinite(s)) return "#94a3b8";
+      if (s >= 7) return "#ef4444";
+      if (s >= 4) return "#f59e0b";
+      return "#10b981";
+    }
+
+    function hunterRiskBarRow(label, raw, weightPct, color) {
+      const v = Math.max(0, Math.min(10, Number(raw) || 0));
+      const pct = (v / 10) * 100;
+      return (
+        '<div class="hunter-risk-bar-row">' +
+        '<div class="hunter-risk-bar-label"><span>' + label + " · " + weightPct + '%</span><span>' + v.toFixed(1) + "/10</span></div>" +
+        '<div class="hunter-risk-bar"><div class="hunter-risk-bar-fill" style="width:' + pct + "%;background:" + color + '"></div></div></div>'
+      );
+    }
+
+    function hunterIndTile(label, value, hint, tone) {
+      const cls = "hunter-ind-tile" + (tone ? " " + tone : "");
+      return (
+        '<div class="' + cls + '">' +
+        '<div class="hunter-ind-tile-label">' + label + "</div>" +
+        '<div class="hunter-ind-tile-val">' + value + "</div>" +
+        (hint ? '<div class="hunter-ind-tile-hint">' + hint + "</div>" : "") +
+        "</div>"
+      );
+    }
+
+    function hunterIndToneRsi(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return "";
+      if (n >= 70) return "negative";
+      if (n <= 30) return "positive";
+      return "neutral";
+    }
+
+    function hunterIndToneAdx(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return "";
+      if (n >= 25) return "positive";
+      if (n < 20) return "neutral";
+      return "";
+    }
+
+    function hunterIndToneMacd(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return "";
+      return n >= 0 ? "positive" : "negative";
+    }
+
+    function renderHunterResults(data) {
+      const results = document.getElementById("hunterResults");
+      const hero = document.getElementById("hunterHero");
+      const factorsBody = document.getElementById("hunterFactorsBody");
+      const riskBody = document.getElementById("hunterRiskBody");
+      const indicatorsBody = document.getElementById("hunterIndicatorsBody");
+      const reportText = document.getElementById("hunterReportText");
+      const copyBtn = document.getElementById("hunterCopyBtn");
+      if (!results || !hero) return;
+
+      const price = Number(data.current_price);
+      const chg = Number(data.price_change);
+      const chgPct = Number(data.price_change_percent);
+      const chgUp = !Number.isNaN(chg) && chg >= 0;
+      const chgColor = chgUp ? "#6ee7b7" : "#fca5a5";
+      const chgSign = chgUp ? "+" : "";
+      const factors = data.factors || {};
+      const risk = data.risk || {};
+      const signal = data.signal || {};
+      const ind = data.indicators || {};
+      const rating = factors.rating || "HOLD";
+      const ratingCls = hunterRatingClass(rating);
+
+      hero.innerHTML =
+        "<div>" +
+        '<div class="hunter-hero-name">' + escapeHtml(data.stock_name || data.stock_code || "") + "</div>" +
+        '<div class="hunter-hero-code">' + escapeHtml(data.stock_code || "") + (data.latest_data_date ? " · " + escapeHtml(data.latest_data_date) : "") + "</div>" +
+        (signal.advice ? '<div style="margin-top:10px;font-size:0.92rem;line-height:1.5;color:#cbd5e1;">' + escapeHtml(signal.advice) + "</div>" : "") +
+        '<span class="hunter-rating ' + ratingCls + '">' + escapeHtml(rating) + (factors.composite != null ? " · " + Number(factors.composite).toFixed(1) + "/10" : "") + "</span>" +
+        "</div><div>" +
+        '<div class="hunter-hero-price">' + (Number.isFinite(price) ? price.toFixed(2) : "—") + "</div>" +
+        '<div class="hunter-hero-chg" style="color:' + chgColor + '">' + (Number.isFinite(chg) && Number.isFinite(chgPct) ? chgSign + chg.toFixed(2) + " (" + chgSign + chgPct.toFixed(2) + "%)" : "—") + "</div>" +
+        "</div>";
+
+      if (factorsBody) {
+        const composite = factors.composite != null ? Number(factors.composite) : null;
+        factorsBody.innerHTML =
+          '<div class="hunter-composite"><div><div class="hunter-composite-sub">Composite · 綜合</div><div class="hunter-composite-val">' +
+          (composite != null && Number.isFinite(composite) ? composite.toFixed(1) : "—") +
+          '</div></div><div class="hunter-composite-sub" style="text-align:right;">0 → 10<br/>Strong</div></div>' +
+          hunterFactorBar("Momentum · 動能 15%", factors.momentum, "#a78bfa") +
+          hunterFactorBar("Trend · 趨勢 40%", factors.trend, "#38bdf8") +
+          hunterFactorBar("Flow · 資金 25%", factors.flow, "#fbbf24") +
+          hunterFactorBar("Location · 位置 20%", factors.location, "#34d399");
+      }
+
+      if (riskBody) {
+        const rs = risk.score != null ? Number(risk.score) : null;
+        const riskColor = hunterRiskColor(rs);
+        const riskPct = rs != null && Number.isFinite(rs) ? Math.min(100, Math.max(0, (rs / 10) * 100)) : 0;
+        const techW = risk.tech_weighted != null ? Number(risk.tech_weighted) : (Number(risk.tech) || 0) * 0.5;
+        const trendW = risk.trend_weighted != null ? Number(risk.trend_weighted) : (Number(risk.trend) || 0) * 0.3;
+        const flowW = risk.flow_weighted != null ? Number(risk.flow_weighted) : (Number(risk.flow) || 0) * 0.2;
+        riskBody.innerHTML =
+          '<div class="hunter-risk-head" style="--risk-color:' + riskColor + ";--risk-pct:" + riskPct + '">' +
+          '<div class="hunter-risk-gauge"><span class="hunter-risk-gauge-val">' + (rs != null && Number.isFinite(rs) ? rs.toFixed(1) : "—") + "</span></div>" +
+          '<div class="hunter-risk-meta"><div class="hunter-composite-sub">Risk Score · 危險指數 / 10</div>' +
+          (risk.label ? '<span class="hunter-risk-badge">' + escapeHtml(risk.label) + "</span>" : "") +
+          '<div class="hunter-risk-track"><div class="hunter-risk-track-fill" style="width:' + riskPct + "%;background:" + riskColor + '"></div></div></div></div>' +
+          '<div class="hunter-risk-tiles">' +
+          '<div class="hunter-risk-tile" style="border-color:rgba(251,113,133,0.4);background:rgba(251,113,133,0.08)"><div class="hunter-risk-tile-label">Technical · 50%</div><div class="hunter-risk-tile-val" style="color:#fb7185">' + (risk.tech != null ? Number(risk.tech).toFixed(1) : "—") + '</div><div class="hunter-risk-tile-wt">→ ' + techW.toFixed(2) + "</div></div>" +
+          '<div class="hunter-risk-tile" style="border-color:rgba(251,191,36,0.4);background:rgba(251,191,36,0.08)"><div class="hunter-risk-tile-label">Trend · 30%</div><div class="hunter-risk-tile-val" style="color:#fbbf24">' + (risk.trend != null ? Number(risk.trend).toFixed(1) : "—") + '</div><div class="hunter-risk-tile-wt">→ ' + trendW.toFixed(2) + "</div></div>" +
+          '<div class="hunter-risk-tile" style="border-color:rgba(34,211,238,0.4);background:rgba(34,211,238,0.08)"><div class="hunter-risk-tile-label">Flow · 20%</div><div class="hunter-risk-tile-val" style="color:#22d3ee">' + (risk.flow != null ? Number(risk.flow).toFixed(1) : "—") + '</div><div class="hunter-risk-tile-wt">→ ' + flowW.toFixed(2) + "</div></div></div>" +
+          hunterRiskBarRow("Technical 技術破位", risk.tech, 50, "#fb7185") +
+          hunterRiskBarRow("Trend 趨勢反轉", risk.trend, 30, "#fbbf24") +
+          hunterRiskBarRow("Flow 資金撤離", risk.flow, 20, "#22d3ee");
+      }
+
+      if (indicatorsBody) {
+        const fmt = (v, d) => (v == null || v === "" ? "—" : Number(v).toFixed(d));
+        const pdi = Number(ind.pdi);
+        const mdi = Number(ind.mdi);
+        const dmiGap = Number.isFinite(pdi) && Number.isFinite(mdi) ? (pdi - mdi).toFixed(1) : "—";
+        const dmiHint = Number.isFinite(pdi) && Number.isFinite(mdi) ? (pdi > mdi ? "偏多" : pdi < mdi ? "偏空" : "均衡") : "";
+        const rsHint = ind.rs_20d != null ? (Number(ind.rs_20d) >= 0 ? "跑贏大市" : "跑輸大市") : "";
+        indicatorsBody.innerHTML =
+          '<div class="hunter-ind-grid">' +
+          hunterIndTile("RSI", fmt(ind.rsi, 1), Number(ind.rsi) >= 70 ? "過熱" : Number(ind.rsi) <= 30 ? "超賣" : "", hunterIndToneRsi(ind.rsi)) +
+          hunterIndTile("ADX", fmt(ind.adx, 1), Number(ind.adx) >= 25 ? "趨勢強" : "趨勢弱", hunterIndToneAdx(ind.adx)) +
+          hunterIndTile("ADX Slope", fmt(ind.adx_slope, 2), "", "") +
+          hunterIndTile("+DI", fmt(ind.pdi, 1), "", "") +
+          hunterIndTile("−DI", fmt(ind.mdi, 1), dmiHint, "") +
+          hunterIndTile("DMI Gap", dmiGap, "PDI−MDI", "") +
+          hunterIndTile("RVOL", fmt(ind.rvol, 2), Number(ind.rvol) >= 1.5 ? "放量" : "", "") +
+          hunterIndTile("MFI", fmt(ind.mfi, 1), "", "") +
+          hunterIndTile("VWAP", fmt(ind.vwap, 2), "", "") +
+          hunterIndTile("MACD Hist", fmt(ind.macd_hist, 3), Number(ind.macd_hist) >= 0 ? "多頭" : "空頭", hunterIndToneMacd(ind.macd_hist)) +
+          hunterIndTile("RS 20d", ind.rs_20d != null ? fmt(ind.rs_20d, 2) + "%" : "—", rsHint, ind.rs_20d != null ? (Number(ind.rs_20d) >= 0 ? "positive" : "negative") : "") +
+          "</div>";
+      }
+
+      _hunterLastReport = data.ai_report || "";
+      _hunterLastData = data;
+      if (reportText) reportText.value = _hunterLastReport;
+      if (copyBtn) copyBtn.disabled = !_hunterLastReport;
+      const aiLiveBtn = document.getElementById("hunterAiLiveBtn");
+      if (aiLiveBtn) aiLiveBtn.disabled = false;
+      const aiCard = document.getElementById("hunterAiVerdictCard");
+      if (aiCard) {
+        aiCard.style.display = "none";
+        aiCard.innerHTML = "";
+      }
+      results.style.display = "block";
+    }
+
+    async function runHunterLiveAiVerdict(force = false) {
+      if (!_hunterLastData) return;
+      const aiCard = document.getElementById("hunterAiVerdictCard");
+      const aiLiveBtn = document.getElementById("hunterAiLiveBtn");
+      if (!aiCard) return;
+      aiCard.style.display = "block";
+      aiCard.innerHTML = '<div style="color:#78716c;">✨ Workers AI 正在綜合多因子評分、風險雷達與技術指標生成深度診斷…</div>';
+      if (aiLiveBtn) {
+        aiLiveBtn.disabled = true;
+        aiLiveBtn.textContent = "AI 診斷中…";
+      }
+      try {
+        const res = await fetch("/api/ai/stock-verdict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ticker: _hunterLastData.stock_code,
+            score_model: activeScoreModel || "sell_put",
+            hunter: _hunterLastData,
+            force,
+          }),
+        });
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) {
+          throw new Error("請於 Cloudflare 線上環境執行即時 AI 深度診斷（或點擊「複製報告」）。");
+        }
+        const payload = await res.json();
+        if (!res.ok || !payload.ok) {
+          throw new Error(payload.message || payload.error || "AI 深度診斷暫時無法使用");
+        }
+        aiCard.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed rgba(15,118,110,0.22);flex-wrap:wrap;">' +
+          '<span style="font-weight:700;color:#0f766e;">✨ Workers AI 即時深度診斷 · ' +
+          escapeHtml(shortAiModelName(payload.ai_model)) +
+          "</span>" +
+          '<span style="font-size:11.5px;color:#78716c;">' +
+          (payload.cached ? "快取結果" : "即時生成") +
+          "</span></div>" +
+          formatAiMarkdownHtml(payload.verdict);
+      } catch (err) {
+        aiCard.innerHTML = '<div style="color:#78716c;font-size:12.5px;">' + escapeHtml(String(err?.message || err)) + "</div>";
+      } finally {
+        if (aiLiveBtn) {
+          aiLiveBtn.disabled = false;
+          aiLiveBtn.textContent = "✨ AI 深度診斷";
+        }
+      }
+    }
+
+    async function runHunterAnalysis() {
+      const input = document.getElementById("hunterCodeInput");
+      const btn = document.getElementById("hunterAnalyzeBtn");
+      const status = document.getElementById("hunterStatus");
+      const code = (input && input.value ? input.value : "").trim();
+      if (!code) {
+        if (status) {
+          status.textContent = "請輸入股票代碼";
+          status.className = "hunter-status err";
+        }
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "分析中…";
+      }
+      if (status) {
+        status.textContent = "正在分析 " + code + "（可能需要 30–60 秒）…";
+        status.className = "hunter-status";
+      }
+      try {
+        const res = await fetch("/api/stock/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stock_code: code }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          const msg = data.message || data.error || (res.status === 503 ? "分析 API 尚未設定（Railway + ANALYSIS_API_URL）" : "分析失敗");
+          if (status) {
+            status.textContent = msg;
+            status.className = "hunter-status err";
+          }
+          return;
+        }
+        renderHunterResults(data);
+        runHunterLiveAiVerdict(false);
+        if (status) {
+          status.textContent = "分析完成 · " + (data.timestamp || "");
+          status.className = "hunter-status";
+        }
+      } catch (err) {
+        if (status) {
+          status.textContent = "連線失敗：" + (err && err.message ? err.message : err);
+          status.className = "hunter-status err";
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "分析";
+        }
+      }
+    }
+
+    document.getElementById("hunterAnalyzeBtn")?.addEventListener("click", runHunterAnalysis);
+    document.getElementById("hunterAiLiveBtn")?.addEventListener("click", () => runHunterLiveAiVerdict(true));
+    document.getElementById("hunterCodeInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runHunterAnalysis();
+    });
+    document.getElementById("hunterCopyBtn")?.addEventListener("click", async () => {
+      const text = _hunterLastReport || (document.getElementById("hunterReportText") || {}).value || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const cb = document.getElementById("hunterCopyBtn");
+        if (cb) {
+          cb.textContent = "✓ 已複製";
+          setTimeout(() => { cb.textContent = "複製報告"; }, 2000);
+        }
+      } catch (_) {
+        const ta = document.getElementById("hunterReportText");
+        if (ta) {
+          ta.focus();
+          ta.select();
+          document.execCommand("copy");
+        }
+      }
+    });
 
     let _aiModalCurrentRow = null;
     let _aiModalLastText = "";
@@ -5373,6 +5879,7 @@ ${tail}`;
       modeSellPutBtn.addEventListener("click", () => {
         activeScoreModel = "sell_put";
         syncScoreModeButtons();
+        showChartDashboard();
         renderHistoryTable();
         loadData();
       });
@@ -5381,6 +5888,7 @@ ${tail}`;
       modeBuyStockBtn.addEventListener("click", () => {
         activeScoreModel = "buy_stock";
         syncScoreModeButtons();
+        showChartDashboard();
         renderHistoryTable();
         loadData();
       });
@@ -5390,10 +5898,12 @@ ${tail}`;
       modeBuyPutBtn.addEventListener("click", () => {
         activeScoreModel = "buy_put";
         syncScoreModeButtons();
+        showChartDashboard();
         renderHistoryTable();
         loadData();
       });
     }
+    document.getElementById("chartDashboardClose")?.addEventListener("click", hideChartDashboard);
     document.querySelectorAll("#stocksTable th[data-key]").forEach((th) => {
       th.addEventListener("click", () => {
         const key = th.getAttribute("data-key");
