@@ -25,6 +25,7 @@ from portfolio_reconcile import (  # noqa: E402
     mark_closed_slots_cleared,
     position_slot as _position_slot,
     reconcile_signals_history,
+    resolve_historical_exit,
     slot_blocks_new_entry,
     supersede_opens_covered_by_closed,
 )
@@ -1899,6 +1900,53 @@ def _exit_decision_for_position(position: dict) -> dict:
     return {"triggered": False}
 
 
+def _fetch_daily_closes_batch(
+    tickers_min_date: dict[str, str],
+    end_date: str,
+) -> dict[str, list[tuple[str, float]]]:
+    """Fetch daily Close bars via yfinance for tickers with multi-day open positions."""
+    if not tickers_min_date:
+        return {}
+    try:
+        import yfinance as yf  # type: ignore
+    except Exception:
+        return {}
+
+    min_start = min(tickers_min_date.values())
+    try:
+        end_dt = (datetime.strptime(end_date[:10], "%Y-%m-%d").date() + timedelta(days=2)).isoformat()
+    except Exception:
+        end_dt = end_date
+
+    syms = sorted(tickers_min_date.keys())
+    out: dict[str, list[tuple[str, float]]] = {}
+    try:
+        df = yf.download(
+            syms,
+            start=min_start,
+            end=end_dt,
+            interval="1d",
+            auto_adjust=True,
+            progress=False,
+            threads=True,
+        )
+        if df is not None and not df.empty:
+            if len(syms) == 1:
+                sym = syms[0]
+                if "Close" in df.columns:
+                    series = df["Close"].dropna()
+                    out[sym] = [(idx.strftime("%Y-%m-%d"), float(val)) for idx, val in series.items()]
+            elif hasattr(df.columns, "levels") and "Close" in df.columns.get_level_values(0):
+                close_df = df["Close"]
+                for sym in syms:
+                    if sym in close_df.columns:
+                        series = close_df[sym].dropna()
+                        out[sym] = [(idx.strftime("%Y-%m-%d"), float(val)) for idx, val in series.items()]
+    except Exception as e:
+        print(f"[warn] batch historical bar fetch failed: {e}")
+    return out
+
+
 def export_closed_transactions_to_json(
     *,
     signals_filename: str = "signals_history.json",
@@ -1951,6 +1999,17 @@ def export_closed_transactions_to_json(
         if isinstance(sig, dict) and _is_open_signal(sig):
             open_by_slot.setdefault(_position_slot(sig), []).append(sig)
 
+    multi_day_tickers: dict[str, str] = {}
+    for opens in open_by_slot.values():
+        opens.sort(key=lambda s: str(s.get("entry_date") or s.get("date") or "")[:10])
+        sig = opens[0]
+        sym = str(sig.get("ticker", "")).strip().upper()
+        ed = str(sig.get("entry_date") or _entry_date_from_iso(sig.get("date", now_str)))[:10]
+        if sym and len(ed) == 10 and _trading_days_since(ed, today) > 1:
+            if sym not in multi_day_tickers or ed < multi_day_tickers[sym]:
+                multi_day_tickers[sym] = ed
+    hist_bars = _fetch_daily_closes_batch(multi_day_tickers, today) if multi_day_tickers else {}
+
     for _slot, opens in open_by_slot.items():
         opens.sort(key=lambda s: str(s.get("entry_date") or s.get("date") or "")[:10])
         sig = opens[0]
@@ -1981,39 +2040,66 @@ def export_closed_transactions_to_json(
             entry_vwap = _to_number((row or {}).get("vwap", (row or {}).get("VWAP")))
         if entry_vwap is None:
             entry_vwap = entry_price
-        current_score = _to_number((row or {}).get("tech_score", sig.get("score")))
-        pos = {
-            "strategy": model,
-            "entry_price": entry_price,
-            "current_price": current_price,
-            "atr": atr,
-            "holding_days": holding_days,
-            "entry_vwap": entry_vwap,
-            "current_score": current_score,
-        }
-        decision = _exit_decision_for_position(pos)
-        if not decision.get("triggered"):
-            continue
+
+        exit_date = today
+        exit_price = float(current_price)
+        exit_holding_days = int(holding_days)
+        decision = None
+
+        if _trading_days_since(entry_date, today) > 1 and sym in hist_bars:
+            sig_for_hist = dict(sig)
+            sig_for_hist["atr"] = atr
+            sig_for_hist["entry_vwap"] = entry_vwap
+            hist_exit = resolve_historical_exit(
+                sig_for_hist,
+                hist_bars[sym],
+                exit_decision_fn=_exit_decision_for_position,
+                trading_days_fn=_trading_days_since,
+            )
+            if hist_exit is not None:
+                exit_date = hist_exit["exit_date"]
+                exit_price = float(hist_exit["exit_price"])
+                exit_holding_days = int(hist_exit["holding_days"])
+                decision = {
+                    "triggered": True,
+                    "type": hist_exit["exit_type"],
+                    "reason": hist_exit["exit_reason"],
+                }
+
+        if decision is None:
+            current_score = _to_number((row or {}).get("tech_score", sig.get("score")))
+            pos = {
+                "strategy": model,
+                "entry_price": entry_price,
+                "current_price": current_price,
+                "atr": atr,
+                "holding_days": holding_days,
+                "entry_vwap": entry_vwap,
+                "current_score": current_score,
+            }
+            decision = _exit_decision_for_position(pos)
+            if not decision.get("triggered"):
+                continue
         key = f"{entry_date}|{sym}|{str(sig.get('action','')).upper()}|{model}"
         if closed_row_covers_entry(closed_rows, sym, model, entry_date):
             for o in opens:
                 o["status"] = "superseded"
             continue
         if key not in key_set:
-            pnl = _pnl_pct_underlying(float(entry_price), float(current_price), bearish=_signal_is_bearish_underlying(sig))
+            pnl = _pnl_pct_underlying(float(entry_price), float(exit_price), bearish=_signal_is_bearish_underlying(sig))
             closed_rows.append(
                 {
                     "_key": key,
-                    "exit_date": today,
+                    "exit_date": exit_date,
                     "entry_date": entry_date,
                     "ticker": sym,
                     "score_model": model,
                     "strategy_label": strategy_display_name(model, model),
                     "action": sig.get("action"),
                     "entry_price": round(float(entry_price), 4),
-                    "exit_price": round(float(current_price), 4),
+                    "exit_price": round(float(exit_price), 4),
                     "final_pnl_pct": pnl,
-                    "holding_days": int(holding_days),
+                    "holding_days": int(exit_holding_days),
                     "exit_type": decision.get("type"),
                     "exit_reason": decision.get("reason"),
                 }
@@ -2022,9 +2108,10 @@ def export_closed_transactions_to_json(
             new_closed += 1
         for o in opens:
             o["status"] = "closed"
+            o["exit_date"] = exit_date
             o["closed_at"] = now_str
             o["exit_reason"] = decision.get("reason")
-            o["exit_price"] = round(float(current_price), 4)
+            o["exit_price"] = round(float(exit_price), 4)
             o["exit_type"] = decision.get("type")
 
     signals, _n_sup = reconcile_signals_history(signals)

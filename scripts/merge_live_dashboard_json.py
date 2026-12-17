@@ -15,6 +15,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -149,7 +150,42 @@ def _is_us_ticker(sym: str) -> bool:
     return bool(re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", s))
 
 
-def merge_signals(repo: dict | None, live: dict | None, *, market: str | None = None) -> dict | None:
+def _signal_status_rank(item: dict) -> int:
+    st = str(item.get("status") or "open").strip().lower()
+    if st == "superseded":
+        return 3
+    if st == "closed":
+        return 2
+    return 1
+
+
+def _prefer_signal(cur: dict, cand: dict) -> dict:
+    r_cur = _signal_status_rank(cur)
+    r_cand = _signal_status_rank(cand)
+    if r_cand > r_cur:
+        return cand
+    if r_cand < r_cur:
+        return cur
+    if r_cur == 1:
+        k_cur = (str(cur.get("last_marked") or ""), int(cur.get("holding_days") or 0))
+        k_cand = (str(cand.get("last_marked") or ""), int(cand.get("holding_days") or 0))
+        return cand if k_cand > k_cur else cur
+    if r_cur == 2:
+        has_cur = bool(cur.get("closed_at") or cur.get("exit_price") is not None)
+        has_cand = bool(cand.get("closed_at") or cand.get("exit_price") is not None)
+        if has_cand and not has_cur:
+            return cand
+    return cur
+
+
+def merge_signals(
+    repo: dict | None,
+    live: dict | None,
+    *,
+    market: str | None = None,
+    as_of: date | None = None,
+    max_open_age_days: int = 180,
+) -> dict | None:
     if not isinstance(live, dict) and not isinstance(repo, dict):
         return repo
     out = dict(repo or live or {})
@@ -163,12 +199,31 @@ def merge_signals(repo: dict | None, live: dict | None, *, market: str | None = 
             return _is_us_ticker(sym)
         return True
 
-    for src in (repo, live):
+    def _too_old_open(item: dict) -> bool:
+        if as_of is None or _signal_status_rank(item) != 1:
+            return False
+        d_raw = str(item.get("entry_date") or item.get("date") or "")[:10]
+        if len(d_raw) != 10:
+            return False
+        try:
+            d = date.fromisoformat(d_raw)
+        except ValueError:
+            return False
+        return (as_of - d).days > max_open_age_days
+
+    for is_live, src in ((False, repo), (True, live)):
         if not isinstance(src, dict):
             continue
         for item in src.get("signals") or []:
-            if isinstance(item, dict) and _keep(item):
-                merged[_signal_key(item)] = item
+            if not isinstance(item, dict) or not _keep(item):
+                continue
+            if is_live and _too_old_open(item):
+                continue
+            k = _signal_key(item)
+            if k in merged:
+                merged[k] = _prefer_signal(merged[k], item)
+            else:
+                merged[k] = item
     if not merged:
         return repo
     signals = list(merged.values())
@@ -284,7 +339,11 @@ def main() -> int:
         path = ROOT / filename
         repo = _read(path)
         live = _fetch(url_path)
-        merged = merge_fn(repo, live, market=market) if market else merge_fn(repo, live)
+        merged = (
+            merge_fn(repo, live, market=market, as_of=date.today())
+            if market
+            else merge_fn(repo, live)
+        )
         if not isinstance(merged, dict):
             continue
         before = len((repo or {}).get("signals") or [])

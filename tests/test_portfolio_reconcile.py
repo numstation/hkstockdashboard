@@ -199,3 +199,129 @@ def test_supersede_opens_covered_by_closed_file():
     n = supersede_opens_covered_by_closed(signals, closed)
     assert n == 1
     assert signals[0]["status"] == "superseded"
+
+
+def _dummy_exit_decision(pos: dict) -> dict:
+    strategy = str(pos.get("strategy") or "").lower()
+    entry = float(pos["entry_price"])
+    current = float(pos["current_price"])
+    atr = float(pos.get("atr") or entry * 0.015)
+    vwap = float(pos.get("entry_vwap") or entry)
+    hold = float(pos.get("holding_days") or 0)
+    if strategy == "sell_put":
+        if current < entry - 1.5 * atr or current < vwap:
+            return {"triggered": True, "type": "stop_loss", "reason": "stop"}
+        if hold >= 10 and current >= entry:
+            return {"triggered": True, "type": "take_profit", "reason": "tp"}
+    return {"triggered": False}
+
+
+def test_resolve_historical_exit_picks_first_trigger_day():
+    from portfolio_reconcile import resolve_historical_exit
+
+    sig = {
+        "ticker": "FLEX",
+        "score_model": "sell_put",
+        "entry_date": "2026-06-01",
+        "entry_price": 100.0,
+        "entry_vwap": 99.0,
+        "atr": 2.0,
+    }
+    bars = [
+        ("2026-06-01", 100.0),
+        ("2026-06-02", 101.0),
+        ("2026-06-03", 98.5),
+        ("2026-06-15", 105.0),
+    ]
+    res = resolve_historical_exit(sig, bars, exit_decision_fn=_dummy_exit_decision)
+    assert res is not None
+    assert res["exit_date"] == "2026-06-03"
+    assert res["exit_price"] == 98.5
+    assert res["holding_days"] == 2
+    assert res["exit_type"] == "stop_loss"
+
+
+def test_resolve_historical_exit_10d_take_profit():
+    from portfolio_reconcile import resolve_historical_exit
+
+    sig = {
+        "ticker": "AAPL",
+        "score_model": "sell_put",
+        "entry_date": "2026-06-01",
+        "entry_price": 100.0,
+        "entry_vwap": 95.0,
+        "atr": 2.0,
+    }
+    bars = [
+        ("2026-06-05", 101.0),
+        ("2026-06-12", 101.0),
+        ("2026-06-15", 101.5),
+        ("2026-06-16", 102.0),
+    ]
+    res = resolve_historical_exit(sig, bars, exit_decision_fn=_dummy_exit_decision)
+    assert res is not None
+    assert res["exit_date"] == "2026-06-15"
+    assert res["holding_days"] == 10
+    assert res["exit_type"] == "take_profit"
+
+
+def test_merge_signals_status_precedence_and_stale_live_filter():
+    from datetime import date
+    from scripts.merge_live_dashboard_json import merge_signals
+
+    repo = {
+        "signals": [
+            {
+                "date": "2026-07-01T00:00:00+00:00",
+                "entry_date": "2026-07-01",
+                "ticker": "AAPL",
+                "action": "SELL_PUT",
+                "score_model": "sell_put",
+                "status": "closed",
+                "exit_date": "2026-07-10",
+            },
+            {
+                "date": "2026-07-02T00:00:00+00:00",
+                "entry_date": "2026-07-02",
+                "ticker": "MSFT",
+                "action": "BUY_CALL",
+                "score_model": "buy_stock",
+                "status": "superseded",
+            },
+        ]
+    }
+    live = {
+        "signals": [
+            {
+                "date": "2026-07-01T00:00:00+00:00",
+                "entry_date": "2026-07-01",
+                "ticker": "AAPL",
+                "action": "SELL_PUT",
+                "score_model": "sell_put",
+                "status": "open",
+            },
+            {
+                "date": "2026-07-02T00:00:00+00:00",
+                "entry_date": "2026-07-02",
+                "ticker": "MSFT",
+                "action": "BUY_CALL",
+                "score_model": "buy_stock",
+                "status": "closed",
+            },
+            {
+                "date": "2026-06-01T00:00:00+00:00",
+                "entry_date": "2026-06-01",
+                "ticker": "FLEX",
+                "action": "SELL_PUT",
+                "score_model": "sell_put",
+                "status": "open",
+            },
+        ]
+    }
+    merged = merge_signals(repo, live, market="us", as_of=date(2026, 12, 17))
+    assert merged is not None
+    by_ticker = {s["ticker"]: s for s in merged["signals"]}
+    assert by_ticker["AAPL"]["status"] == "closed"
+    assert by_ticker["MSFT"]["status"] == "superseded"
+    assert "FLEX" not in by_ticker
+

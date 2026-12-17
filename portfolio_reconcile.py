@@ -320,3 +320,82 @@ def consolidate_closed_transactions(closed_rows: list) -> list:
         out.extend(kept)
     out.sort(key=lambda x: str(x.get("exit_date", "")))
     return out
+
+
+def resolve_historical_exit(
+    sig: dict,
+    bars: list[tuple[str, float]],
+    *,
+    exit_decision_fn,
+    trading_days_fn=None,
+) -> dict | None:
+    """
+    Walk daily (date_str, close_price) bars chronologically after entry_date
+    to find the first trading day where exit_decision_fn triggers.
+    """
+    if not isinstance(sig, dict) or not bars:
+        return None
+    model = str(sig.get("score_model") or "").strip().lower()
+    if model not in ("sell_put", "buy_stock", "buy_put"):
+        return None
+    entry_date = str(sig.get("entry_date") or sig.get("date") or "")[:10]
+    if len(entry_date) != 10:
+        return None
+    try:
+        entry_price = float(sig.get("entry_price") if sig.get("entry_price") is not None else sig.get("close"))
+    except (TypeError, ValueError):
+        return None
+    if entry_price <= 0:
+        return None
+
+    atr_val = sig.get("atr")
+    try:
+        atr = float(atr_val) if atr_val is not None else None
+    except (TypeError, ValueError):
+        atr = None
+
+    vwap_val = sig.get("entry_vwap")
+    try:
+        entry_vwap = float(vwap_val) if vwap_val is not None else entry_price
+    except (TypeError, ValueError):
+        entry_vwap = entry_price
+
+    td_fn = trading_days_fn or trading_days_between
+
+    dedup: dict[str, float] = {}
+    for d_raw, px in bars:
+        d = str(d_raw)[:10]
+        if len(d) != 10 or d <= entry_date:
+            continue
+        try:
+            fpx = float(px)
+        except (TypeError, ValueError):
+            continue
+        if fpx > 0:
+            dedup[d] = fpx
+
+    for bar_date in sorted(dedup):
+        bar_close = dedup[bar_date]
+        hd = td_fn(entry_date, bar_date)
+        if hd is None or hd <= 0:
+            continue
+        pos = {
+            "strategy": model,
+            "entry_price": entry_price,
+            "current_price": bar_close,
+            "atr": atr,
+            "holding_days": hd,
+            "entry_vwap": entry_vwap,
+            "current_score": None,
+        }
+        decision = exit_decision_fn(pos)
+        if isinstance(decision, dict) and decision.get("triggered"):
+            return {
+                "exit_date": bar_date,
+                "exit_price": round(float(bar_close), 4),
+                "holding_days": int(hd),
+                "exit_type": decision.get("type"),
+                "exit_reason": decision.get("reason"),
+            }
+    return None
+

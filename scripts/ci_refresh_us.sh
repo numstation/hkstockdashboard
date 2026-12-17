@@ -9,6 +9,9 @@ echo "[$(date -Iseconds)] CI US refresh start"
 echo "==> Merge live history into repo"
 python3 "$ROOT/scripts/merge_live_dashboard_json.py" || echo "::warning:: merge failed"
 
+echo "==> Auto-repair any bogus >30d closed transactions"
+python3 "$ROOT/scripts/repair_trade_history.py" --market US --only-if-bogus || echo "::warning:: repair_trade_history US failed — continuing"
+
 if python3 run_scan_export_json.py US --sleep 0.2 --skip-macro; then
   echo "daily_scan_us.json updated"
 else
