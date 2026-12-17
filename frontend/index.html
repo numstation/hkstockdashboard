@@ -1521,6 +1521,15 @@
     .ai-md p { margin: 0 0 8px; }
     .ai-md p:last-child { margin-bottom: 0; }
     .ai-md strong { color: #0f766e; font-weight: 600; }
+    .ai-sec-head {
+      margin: 12px 0 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(15, 118, 110, 0.16);
+      font-weight: 700;
+      font-size: 13.5px;
+      color: #0f766e;
+    }
+    .ai-sec-head:first-child { margin-top: 0; }
     .ai-loading {
       color: var(--muted);
       font-size: 13px;
@@ -6646,11 +6655,22 @@ ${tail}`;
     function formatAiMarkdownHtml(raw) {
       const safe = escapeHtml(String(raw || "").trim());
       if (!safe) return "<p class='muted'>暫無內容。</p>";
-      const withBold = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      return withBold
-        .split(/\n{2,}/)
-        .map((block) => "<p>" + block.replace(/\n/g, "<br>") + "</p>")
-        .join("");
+      const lines = safe.split(/\r?\n/);
+      const out = [];
+      for (const line of lines) {
+        const t = line.trim();
+        if (!t) continue;
+        const bold = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        if (/^#{1,4}\s+/.test(t)) {
+          const heading = bold.replace(/^#{1,4}\s+/, "");
+          out.push(`<div class="ai-sec-head">${heading}</div>`);
+        } else if (/^(📊|🔍|🎯|🏆|🛡️)/.test(t)) {
+          out.push(`<div class="ai-sec-head">${bold}</div>`);
+        } else {
+          out.push(`<p>${bold}</p>`);
+        }
+      }
+      return out.join("");
     }
 
     function shortAiModelName(m) {
