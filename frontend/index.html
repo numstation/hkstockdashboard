@@ -6119,7 +6119,7 @@ ${tail}`;
         console.error("Overview charts failed:", err);
       }
       if (dailyScanJsonOk) renderHistoryTable();
-      loadAiMarketBrief(false);
+      loadAiMarketBrief(false, true);
       } catch (err) {
         console.error("loadData failed:", err);
         setEmptyState(
@@ -6681,23 +6681,26 @@ ${tail}`;
       return s.split("/").pop() || s;
     }
 
-    async function loadAiMarketBrief(force = false) {
+    async function loadAiMarketBrief(force = false, cacheOnly = false) {
       const bodyEl = document.getElementById("aiBriefBody");
       const metaEl = document.getElementById("aiBriefMeta");
       const btnEl = document.getElementById("aiBriefRefreshBtn");
       if (!bodyEl) return;
       const seq = ++_aiBriefReqSeq;
-      if (btnEl) {
-        btnEl.disabled = true;
-        btnEl.textContent = "生成中…";
+      if (!cacheOnly) {
+        if (btnEl) {
+          btnEl.disabled = true;
+          btnEl.textContent = "生成中…";
+        }
+        bodyEl.innerHTML = '<div class="ai-loading">✨ AI 正在綜合宏觀北水、近 5 日市寬與焦點強勢股生成策略解讀…</div>';
       }
-      bodyEl.innerHTML = '<div class="ai-loading">✨ Workers AI 正在綜合宏觀北水、近 5 日市寬與焦點強勢股生成策略解讀…</div>';
       try {
         const q = new URLSearchParams({
           market: DASHBOARD_MARKET,
           model: activeScoreModel || "sell_put",
         });
         if (force) q.set("force", "1");
+        if (cacheOnly && !force) q.set("cache_only", "1");
         const res = await fetch("/api/ai/market-brief?" + q.toString(), { cache: "no-store" });
         const ct = res.headers.get("content-type") || "";
         if (!ct.includes("application/json")) {
@@ -6707,6 +6710,12 @@ ${tail}`;
         if (seq !== _aiBriefReqSeq) return;
         if (!res.ok || !data.ok) {
           throw new Error(data.message || data.error || "AI 服務暫時無法使用");
+        }
+        if (data.pending) {
+          bodyEl.innerHTML = '<div class="muted" style="font-size:12.5px;">尚未為本輪掃描生成 AI 解讀。點擊右上角「✨ 生成解讀」按需分析（節省 AI 配額）。</div>';
+          if (metaEl) metaEl.textContent = (data.strategy_label || activeScoreModel) + " · 按需生成（節省配額）";
+          if (btnEl) btnEl.textContent = "✨ 生成解讀";
+          return;
         }
         bodyEl.innerHTML = formatAiMarkdownHtml(data.briefing);
         if (metaEl) {

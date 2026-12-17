@@ -419,15 +419,116 @@ function cleanAiText(raw) {
   return s;
 }
 
+async function runGeminiAi(apiKey, messages, maxTokens = 900) {
+  const sysText = messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+  const contents = messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: String(m.content || "") }],
+    }));
+
+  const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const errors = [];
+  for (const model of geminiModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const payload = {
+        contents,
+        generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 },
+      };
+      if (sysText) {
+        payload.systemInstruction = { parts: [{ text: sysText }] };
+      }
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || ""}`.trim().slice(0, 140));
+        continue;
+      }
+      const text = cleanAiText(
+        (data?.candidates?.[0]?.content?.parts || []).map((p) => p?.text || "").join(""),
+      );
+      if (text && text.length >= 20) {
+        return { text, model: `gemini/${model}` };
+      }
+      errors.push(`${model}: empty response`);
+    } catch (e) {
+      errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  return { error: errors.join(" | ") };
+}
+
+async function runGroqAi(apiKey, messages, maxTokens = 900) {
+  const groqModels = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+  const errors = [];
+  for (const model of groqModels) {
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: maxTokens,
+          temperature: 0.35,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || ""}`.trim().slice(0, 140));
+        continue;
+      }
+      const text = cleanAiText(data?.choices?.[0]?.message?.content || "");
+      if (text && text.length >= 20) {
+        return { text, model: `groq/${model}` };
+      }
+      errors.push(`${model}: empty response`);
+    } catch (e) {
+      errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  return { error: errors.join(" | ") };
+}
+
 async function runWorkersAi(env, messages, maxTokens = 900) {
+  const errors = [];
+  const geminiKey = String(env.GEMINI_API_KEY || "").trim();
+  if (geminiKey) {
+    const g = await runGeminiAi(geminiKey, messages, maxTokens);
+    if (g.text) return g;
+    if (g.error) errors.push(`Gemini(${g.error})`);
+  }
+
+  const groqKey = String(env.GROQ_API_KEY || "").trim();
+  if (groqKey) {
+    const gr = await runGroqAi(groqKey, messages, maxTokens);
+    if (gr.text) return gr;
+    if (gr.error) errors.push(`Groq(${gr.error})`);
+  }
+
   if (!env.AI || typeof env.AI.run !== "function") {
+    if (errors.length) {
+      throw new Error(`AI 暫時無法回應 (${errors.join(" | ")})`);
+    }
     const err = new Error(
-      "Cloudflare Workers AI 未綁定（請確認 wrangler.toml 含 [ai] binding = \"AI\" 並重新部署 Worker）。",
+      "Cloudflare Workers AI 未綁定（請確認 wrangler.toml 含 [ai] binding = \"AI\" 或設定 GEMINI_API_KEY / GROQ_API_KEY）。",
     );
     err.code = "ai_binding_missing";
     throw err;
   }
-  const errors = [];
+
   for (const model of AI_MODELS) {
     try {
       const out = await env.AI.run(model, {
@@ -449,7 +550,7 @@ async function runWorkersAi(env, messages, maxTokens = 900) {
       errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
     }
   }
-  throw new Error(`Workers AI 暫時無法回應 (${errors.join(" | ")})`);
+  throw new Error(`AI 暫時無法回應 (${errors.join(" | ")})`);
 }
 
 async function readAssetJson(env, requestUrl, assetPath) {
@@ -550,6 +651,7 @@ async function handleAiMarketBrief(request, env, url) {
   const market = (String(body.market || url.searchParams.get("market") || "hk").toLowerCase() === "us") ? "us" : "hk";
   const scoreModel = parseScoreModel(body.score_model || body.model || url.searchParams.get("model"));
   const force = body.force === true || url.searchParams.get("force") === "1";
+  const cacheOnly = !force && (body.cache_only === true || url.searchParams.get("cache_only") === "1");
 
   const scanFile =
     market === "us"
@@ -576,6 +678,18 @@ async function handleAiMarketBrief(request, env, url) {
     if (cachedRes) {
       const cachedPayload = await cachedRes.json();
       return json({ ...cachedPayload, cached: true });
+    }
+    if (cacheOnly) {
+      return json({
+        ok: true,
+        market,
+        score_model: scoreModel,
+        strategy_label: MODEL_LABELS[scoreModel] || scoreModel,
+        scan_updated_at: scanUpdated,
+        cached: false,
+        pending: true,
+        briefing: null,
+      });
     }
   }
 
