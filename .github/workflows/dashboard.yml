@@ -76,6 +76,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GITHUB_PAT: ${{ secrets.DASHBOARD_GITHUB_PAT }}
           GITHUB_MODELS_TOKEN: ${{ secrets.MODELS_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           REFRESH_PUBLIC_KEY: ${{ secrets.REFRESH_PUBLIC_KEY }}
           REFRESH_SECRET: ${{ secrets.REFRESH_PUBLIC_KEY }}
           ANALYSIS_API_URL: ${{ secrets.ANALYSIS_API_URL }}

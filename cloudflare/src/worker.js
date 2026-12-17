@@ -394,9 +394,8 @@ async function handleApi(request, env, url) {
 
 const AI_MODELS = [
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
   "@cf/meta/llama-3.1-8b-instruct-fast",
-  "@cf/meta/llama-3.1-8b-instruct",
+  "@cf/meta/llama-3.2-3b-instruct",
 ];
 
 const MODEL_LABELS = {
@@ -516,7 +515,55 @@ async function runGitHubModelsAi(token, messages, maxTokens = 900) {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "User-Agent": "hkstockdashboard-worker/1.0",
           Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: maxTokens,
+          temperature: 0.35,
+        }),
+      });
+      const rawText = await res.text().catch(() => "");
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch (_) {
+        data = {};
+      }
+      if (!res.ok) {
+        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || data?.message || rawText}`.trim().slice(0, 140));
+        continue;
+      }
+      const text = cleanAiText(data?.choices?.[0]?.message?.content || "");
+      if (text && text.length >= 20) {
+        return { text, model: `github/${model}` };
+      }
+      errors.push(`${model}: empty(HTTP ${res.status}, ${rawText.slice(0, 80)})`);
+    } catch (e) {
+      errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  return { error: errors.join(" | ") };
+}
+
+async function runOpenRouterAi(apiKey, messages, maxTokens = 900) {
+  const orModels = [
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "openrouter/free",
+  ];
+  const errors = [];
+  for (const model of orModels) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          "HTTP-Referer": "https://hkstockdashboard.chrislau.workers.dev",
+          "X-Title": "HK/US Stock Dashboard",
         },
         body: JSON.stringify({
           model,
@@ -527,12 +574,12 @@ async function runGitHubModelsAi(token, messages, maxTokens = 900) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || data?.message || ""}`.trim().slice(0, 140));
+        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || ""}`.trim().slice(0, 140));
         continue;
       }
       const text = cleanAiText(data?.choices?.[0]?.message?.content || "");
       if (text && text.length >= 20) {
-        return { text, model: `github/${model}` };
+        return { text, model: `openrouter/${model}` };
       }
       errors.push(`${model}: empty response`);
     } catch (e) {
@@ -544,6 +591,13 @@ async function runGitHubModelsAi(token, messages, maxTokens = 900) {
 
 async function runWorkersAi(env, messages, maxTokens = 900) {
   const errors = [];
+  const orKey = String(env.OPENROUTER_API_KEY || "").trim();
+  if (orKey) {
+    const orRes = await runOpenRouterAi(orKey, messages, maxTokens);
+    if (orRes.text) return orRes;
+    if (orRes.error) errors.push(`OpenRouter(${orRes.error})`);
+  }
+
   const ghModelsToken = String(env.GITHUB_MODELS_TOKEN || "").trim();
   if (ghModelsToken) {
     const gh = await runGitHubModelsAi(ghModelsToken, messages, maxTokens);
