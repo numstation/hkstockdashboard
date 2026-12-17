@@ -502,8 +502,55 @@ async function runGroqAi(apiKey, messages, maxTokens = 900) {
   return { error: errors.join(" | ") };
 }
 
+async function runGitHubModelsAi(token, messages, maxTokens = 900) {
+  const ghModels = [
+    "openai/gpt-4o-mini",
+    "deepseek/DeepSeek-V3-0324",
+    "meta/Llama-3.3-70B-Instruct",
+  ];
+  const errors = [];
+  for (const model of ghModels) {
+    try {
+      const res = await fetch("https://models.github.ai/inference/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          max_tokens: maxTokens,
+          temperature: 0.35,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        errors.push(`${model}: HTTP ${res.status} ${data?.error?.message || data?.message || ""}`.trim().slice(0, 140));
+        continue;
+      }
+      const text = cleanAiText(data?.choices?.[0]?.message?.content || "");
+      if (text && text.length >= 20) {
+        return { text, model: `github/${model}` };
+      }
+      errors.push(`${model}: empty response`);
+    } catch (e) {
+      errors.push(`${model}: ${String(e?.message || e).slice(0, 120)}`);
+    }
+  }
+  return { error: errors.join(" | ") };
+}
+
 async function runWorkersAi(env, messages, maxTokens = 900) {
   const errors = [];
+  const ghModelsToken = String(env.GITHUB_MODELS_TOKEN || "").trim();
+  if (ghModelsToken) {
+    const gh = await runGitHubModelsAi(ghModelsToken, messages, maxTokens);
+    if (gh.text) return gh;
+    if (gh.error) errors.push(`GitHubModels(${gh.error})`);
+  }
+
   const geminiKey = String(env.GEMINI_API_KEY || "").trim();
   if (geminiKey) {
     const g = await runGeminiAi(geminiKey, messages, maxTokens);
@@ -523,7 +570,7 @@ async function runWorkersAi(env, messages, maxTokens = 900) {
       throw new Error(`AI 暫時無法回應 (${errors.join(" | ")})`);
     }
     const err = new Error(
-      "Cloudflare Workers AI 未綁定（請確認 wrangler.toml 含 [ai] binding = \"AI\" 或設定 GEMINI_API_KEY / GROQ_API_KEY）。",
+      "Cloudflare Workers AI 未綁定（請確認 wrangler.toml 含 [ai] binding = \"AI\" 或設定 GITHUB_MODELS_TOKEN / GEMINI_API_KEY / GROQ_API_KEY）。",
     );
     err.code = "ai_binding_missing";
     throw err;
