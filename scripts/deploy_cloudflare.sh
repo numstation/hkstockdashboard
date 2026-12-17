@@ -342,6 +342,11 @@ if [[ "${SYNC_WORKER_SECRETS:-1}" == "1" ]]; then
     printf '%s' "$REFRESH_SECRET" | ( cd "$CF" && $WRANGLER secret put REFRESH_SECRET --config wrangler.toml )
   fi
 
+  if [[ -n "${GITHUB_MODELS_TOKEN:-}" ]]; then
+    echo "==> Sync Worker secret GITHUB_MODELS_TOKEN"
+    printf '%s' "$GITHUB_MODELS_TOKEN" | ( cd "$CF" && $WRANGLER secret put GITHUB_MODELS_TOKEN --config wrangler.toml )
+  fi
+
   if [[ -n "${ANALYSIS_API_URL:-}" ]]; then
     if grep -q '^ANALYSIS_API_URL\s*=' "$CF/wrangler.toml" 2>/dev/null; then
       echo "==> ANALYSIS_API_URL already in wrangler.toml [vars] — skip secret put"
