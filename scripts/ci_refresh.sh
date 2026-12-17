@@ -9,6 +9,9 @@ echo "[$(date -Iseconds)] CI refresh start"
 echo "==> Merge live history into repo (union — never shrink)"
 python3 "$ROOT/scripts/merge_live_dashboard_json.py" || echo "::warning:: merge_live_dashboard_json failed — continuing"
 
+echo "==> Auto-repair any bogus >30d closed transactions"
+python3 "$ROOT/scripts/repair_trade_history.py" --market HK --only-if-bogus || echo "::warning:: repair_trade_history HK failed — continuing"
+
 python3 run_scan_export_json.py --sleep 0.25 --skip-macro
 python3 scripts/export_triggers_from_scan.py
 
