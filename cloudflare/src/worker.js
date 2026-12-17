@@ -508,18 +508,33 @@ function pickTopStocksForBrief(scanData, limit = 6) {
   const stocks = Array.isArray(scanData?.stocks) ? scanData.stocks : [];
   const valid = stocks.filter((s) => s && s.data_ok !== false && Number.isFinite(Number(s.tech_score)));
   valid.sort((a, b) => Number(b.tech_score) - Number(a.tech_score));
-  return valid.slice(0, limit).map((s) => {
+  return valid.slice(0, limit).map((s, idx) => {
     const sym = s.ticker || s.Ticker || "";
     const name = s.stock_name || s.name || "";
+    const band = s.signal || s.Signal || "—";
     const sc = s.tech_score;
     const arc = s.score_arc || `${s.tech_score_d2 ?? "—"}→${s.tech_score_d1 ?? "—"}→${sc}`;
     const arcLbl = s.score_arc_label || "";
+    const delta = s.tech_score_delta != null ? (Number(s.tech_score_delta) >= 0 ? `+${s.tech_score_delta}` : `${s.tech_score_delta}`) : "—";
     const close = s.close ?? s.Close ?? s.Price ?? "—";
+    const vwap = s.vwap ?? s.VWAP ?? "—";
+    let vwapRel = "";
+    const cNum = Number(close);
+    const vNum = Number(vwap);
+    if (Number.isFinite(cNum) && Number.isFinite(vNum) && vNum > 0) {
+      const diffPct = ((cNum - vNum) / vNum) * 100;
+      vwapRel = ` (${cNum >= vNum ? "高於VWAP" : "低於VWAP"} ${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(1)}%)`;
+    }
     const rvol = s.rvol ?? s.RVOL ?? "—";
     const adx = s.adx ?? s.ADX ?? "—";
+    const mfi = s.mfi ?? s.MFI ?? "—";
     const macd = s.macd_histogram_status || s.macd_sign || s.MACD_Sign || "—";
+    const macdHist = s.macd_hist ?? s["MACD Hist"] ?? s.MACD_Hist ?? "—";
     const rs = s.rs_20d ?? s.RS_20d ?? "—";
-    return `${sym}${name ? `(${name})` : ""}: Score=${sc} [${arc} ${arcLbl}] 現價=${close} RVOL=${rvol} ADX=${adx} MACD=${macd} RS20d=${rs}`;
+    return (
+      `${idx + 1}. ${sym}${name ? ` (${name})` : ""} | Band=${band} | Score=${sc}/100 | 軌跡=${arc} (${arcLbl}, Δ=${delta}) | ` +
+      `現價=${close} vs VWAP=${vwap}${vwapRel} | RVOL=${rvol} | ADX=${adx} | MFI=${mfi} | MACD=${macd} (Hist=${macdHist}) | RS(20d)=${rs}`
+    );
   });
 }
 
@@ -553,7 +568,7 @@ async function handleAiMarketBrief(request, env, url) {
   ]);
 
   const scanUpdated = String(scanData?.last_updated || body.last_updated || "unknown");
-  const cacheKeyUrl = `https://ai-brief-cache.local/${market}/${scoreModel}/${encodeURIComponent(scanUpdated)}`;
+  const cacheKeyUrl = `https://ai-brief-cache.local/v2/${market}/${scoreModel}/${encodeURIComponent(scanUpdated)}`;
   const cacheKey = new Request(cacheKeyUrl, { method: "GET" });
 
   if (!force) {
@@ -577,7 +592,7 @@ async function handleAiMarketBrief(request, env, url) {
   const newsArr = catalystsData?.sections?.news;
   if (Array.isArray(newsArr) && newsArr.length) {
     newsLines = newsArr
-      .slice(0, 5)
+      .slice(0, 6)
       .map((n) => `- [${n.ticker || "大市"}] ${n.text || ""}`)
       .join("\n");
   }
@@ -586,22 +601,28 @@ async function handleAiMarketBrief(request, env, url) {
   const modeLabel = MODEL_LABELS[scoreModel] || scoreModel;
 
   const systemPrompt =
-    "你是一位資深港美股量化與期權交易策略師。請只使用繁體中文（香港金融術語，如「北水」、「市寬」、「收租 Sell Put」、「引伸波幅」、「止蝕」），根據提供的真實掃描數據撰寫精煉、專業、可直接輔助決策的市場解讀。切勿編造未提供的股價或數據；保持結構清晰，總字數約 280–420 字。";
+    "角色設定：你是一位擁有 20 年華爾街及香港中環機構操盤經驗的資深對沖基金經理兼量化策略總監，精通 Options Trading（Buy/Sell Put/Call 期權策略）、Trend Following 及量化多因子技術分析。\n" +
+    "語氣與紀律：稱用戶為「你 / 客戶」，稱系統為「量化系統 / 模型」。只使用專業、沉穩、客觀、精煉的廣東話（港式財經專業用語，如北水、市寬、蟹貨區、整數心理關口、機構成本線 VWAP、引伸波幅），拒絕單純複述數字或含糊其辭，嚴禁編造未提供的價格或數據。";
 
   const userPrompt = [
+    `【量化系統大市及策略掃描報告】`,
     `市場：${marketLabel}`,
-    `當前策略引擎：${modeLabel}`,
+    `當前選擇策略引擎：${modeLabel} (${scoreModel})`,
     `掃描更新時間：${scanUpdated}`,
     `本輪強弱分佈（共 ${totalCount} 隻）：強勢 ${strongCount} · 觀望 ${watchCount} · 危險 ${cautionCount}`,
     `\n【近 5 日市寬趨勢 (${scoreModel})】\n${breadthSummary}`,
     `\n【宏觀與資金快照】\n${macroSummary}`,
-    topLines.length ? `\n【本輪最高分焦點股 Top 6】\n${topLines.join("\n")}` : "",
-    newsLines ? `\n【近期港股催化新聞】\n${newsLines}` : "",
-    `\n請按以下 4 點作結構化重點輸出（每點 2–3 句，精準到位）：`,
-    `1. **大市風向與資金流**：結合指數、VIX、美元/債息${market === "hk" ? "及北水動向" : ""}判斷目前屬進攻、震盪還是防守格局。`,
-    `2. **市寬演變與策略適配**：分析近 5 日強勢股佔比變化，說明目前是否適合執行「${modeLabel}」。`,
-    `3. **焦點強勢股結構點評**：從 Top 6 挑出 2–3 隻評分軌跡（如完美加速／放量突破）最佳的標的作簡評。`,
-    `4. **實戰風控提示**：給出倉位控制、追高/接貨警戒或期權行使價安全邊際建議。`,
+    topLines.length ? `\n【本輪最高分 Top 6 焦點股明細】\n${topLines.join("\n")}` : "",
+    newsLines ? `\n【近期市場催化新聞】\n${newsLines}` : "",
+    `\n請以機構操盤視角撰寫全面、深入且具實戰指導性的中文策略簡報，嚴格包含以下 4 個部分：`,
+    `### 📊 大市盤勢與機構資金流`,
+    `結合指數、VIX、美元/債息${market === "hk" ? "及北水動向" : ""}與近期催化劑，定調目前大市屬機構建倉、板塊輪動、派發定防守格局，指出大戶部署心態。`,
+    `### 🔍 市寬演變與「${modeLabel}」適配度`,
+    `拆解近 5 日強勢股佔比及強弱分佈變化，直接覆核當前市況對「${modeLabel}」策略屬於順風、中性定逆風，並指出量化模型有冇盲點。`,
+    `### 🏆 Top 6 焦點強勢股逐隻實戰點評`,
+    `必須**逐一簡評全部 6 隻焦點股**（每隻 2–3 句）：結合其評分與三日軌跡/Δ、RS(20d)、ADX 趨勢強度、MACD 柱體（擴張/收斂）與 RVOL 量能，並比對現價與 VWAP 機構成本線（上方支撐定下方阻力），給出明確操作定調（如適合 Short Put 守邊際 / 順勢突破 / 買 Put 造淡 / 提防過熱回吐）。`,
+    `### 🛡️ 組合風控與操盤紀律`,
+    `給出明確的倉位比重建議、關鍵防守位/心理關口，以及一句冷靜客觀的機構風控提醒。`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -612,7 +633,7 @@ async function handleAiMarketBrief(request, env, url) {
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    950,
+    1800,
   );
 
   const payload = {
@@ -696,7 +717,7 @@ async function handleAiStockVerdict(request, env) {
     hunter?.current_price || primaryRow?.close || primaryRow?.Close || stock?.close || "0",
   );
   const cacheKey = new Request(
-    `https://ai-stock-cache.local/${market}/${encodeURIComponent(rawTicker)}/${scoreModel}/${encodeURIComponent(priceStamp)}`,
+    `https://ai-stock-cache.local/v2/${market}/${encodeURIComponent(rawTicker)}/${scoreModel}/${encodeURIComponent(priceStamp)}`,
     { method: "GET" },
   );
   if (!force) {
@@ -716,53 +737,98 @@ async function handleAiStockVerdict(request, env) {
     "";
 
   const crossModelSummary = [
-    spRow ? `Sell Put 收租評分: ${spRow.tech_score ?? "—"}/100 (${spRow.signal || spRow.Signal || ""}) 軌跡=${spRow.score_arc || "—"}` : null,
-    bsRow ? `Buy Stock 爆發評分: ${bsRow.tech_score ?? "—"}/100 (${bsRow.signal || bsRow.Signal || ""}) 軌跡=${bsRow.score_arc || "—"}` : null,
-    bpRow ? `Buy Put 造淡評分: ${bpRow.tech_score ?? "—"}/100 (${bpRow.signal || bpRow.Signal || ""}) 軌跡=${bpRow.score_arc || "—"}` : null,
+    spRow ? `- Sell Put 收租模型：${spRow.tech_score ?? "—"}/100 (${spRow.signal || spRow.Signal || ""})｜軌跡=${spRow.score_arc || "—"}` : null,
+    bsRow ? `- Buy Stock 爆發模型：${bsRow.tech_score ?? "—"}/100 (${bsRow.signal || bsRow.Signal || ""})｜軌跡=${bsRow.score_arc || "—"}` : null,
+    bpRow ? `- Buy Put 造淡模型：${bpRow.tech_score ?? "—"}/100 (${bpRow.signal || bpRow.Signal || ""})｜軌跡=${bpRow.score_arc || "—"}` : null,
   ]
     .filter(Boolean)
     .join("\n");
 
-  const indLines = [];
   const r = primaryRow || {};
-  indLines.push(`現價 Close: ${hunter?.current_price ?? r.close ?? r.Close ?? r.Price ?? "—"}`);
-  indLines.push(`當前視角 (${MODEL_LABELS[scoreModel]}): Score=${r.tech_score ?? "—"} | 三日連續性=${r.score_arc ?? "—"} (${r.score_arc_label ?? "—"})`);
-  indLines.push(
-    `RVOL=${hunter?.indicators?.rvol ?? r.rvol ?? r.RVOL ?? "—"} | ADX=${hunter?.indicators?.adx ?? r.adx ?? r.ADX ?? "—"} | +DI/-DI Gap=${r.dmi_gap ?? r.DMI_Gap ?? "—"} | MFI=${hunter?.indicators?.mfi ?? r.mfi ?? r.MFI ?? "—"} | RSI=${hunter?.indicators?.rsi ?? r.rsi ?? r.RSI ?? "—"}`,
-  );
-  indLines.push(
-    `MACD=${r.macd_histogram_status ?? r.macd_sign ?? "—"} (Hist=${hunter?.indicators?.macd_hist ?? r.macd_hist ?? r.MACD_Hist ?? "—"}) | RS_20d=${hunter?.indicators?.rs_20d ?? r.rs_20d ?? r.RS_20d ?? "—"} | VWAP=${hunter?.indicators?.vwap ?? r.vwap ?? r.VWAP ?? "—"} (偏離過大vwap_ext=${r.vwap_ext ?? "—"}) | ATR=${r.atr ?? r.ATR ?? "—"}`,
-  );
+  const closeVal = hunter?.current_price ?? r.close ?? r.Close ?? r.Price ?? "—";
+  const vwapVal = hunter?.indicators?.vwap ?? r.vwap ?? r.VWAP ?? "—";
+  let vwapRelation = "—";
+  if (Number.isFinite(Number(closeVal)) && Number.isFinite(Number(vwapVal)) && Number(vwapVal) > 0) {
+    const cNum = Number(closeVal);
+    const vNum = Number(vwapVal);
+    const diffPct = ((cNum - vNum) / vNum) * 100;
+    vwapRelation = `${cNum >= vNum ? "Close > VWAP (現價企於機構成本線上方)" : "Close < VWAP (現價處於機構成本線之下)"}，乖離 ${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(2)}%`;
+  }
+  const deltaVal = r.tech_score_delta != null
+    ? (Number(r.tech_score_delta) >= 0 ? `+${r.tech_score_delta}` : `${r.tech_score_delta}`)
+    : "—";
+
+  const reportLines = [
+    `【量化技術覆核報告】`,
+    `標的：${rawTicker}${stockName ? ` (${stockName})` : ""} [${market.toUpperCase()}]`,
+    `當前檢視模型：${MODEL_LABELS[scoreModel]} (${scoreModel})`,
+    `評分 / Band：${r.tech_score ?? "—"}/100 ｜ Band=${r.signal || r.Signal || "—"}`,
+    `三日軌跡與 Δ：${r.score_arc ?? "—"} (${r.score_arc_label ?? "—"}) ｜ Δ=${deltaVal}`,
+    `收盤價 (Close)：${closeVal} ｜ VWAP (機構成本線)：${vwapVal} ｜ 位置關係：${vwapRelation} (vwap_ext=${r.vwap_ext ?? "—"})`,
+    `趨勢與相對強度：RS(20d)=${hunter?.indicators?.rs_20d ?? r.rs_20d ?? r.RS_20d ?? "—"} ｜ ADX=${hunter?.indicators?.adx ?? r.adx ?? r.ADX ?? "—"} (${r.adx_strength ?? "—"}) ｜ +DI/-DI Gap=${r.dmi_gap ?? r.DMI_Gap ?? "—"}`,
+    `動能與資金流向：MACD 狀態=${r.macd_sign ?? r.MACD_Sign ?? "—"} ｜ MACD Hist=${r.macd_histogram_status ?? "—"} (數值=${hunter?.indicators?.macd_hist ?? r.macd_hist ?? r.MACD_Hist ?? "—"}) ｜ RVOL=${hunter?.indicators?.rvol ?? r.rvol ?? r.RVOL ?? "—"} ｜ MFI=${hunter?.indicators?.mfi ?? r.mfi ?? r.MFI ?? "—"} ｜ RSI=${hunter?.indicators?.rsi ?? r.rsi ?? r.RSI ?? "—"} ｜ ATR=${r.atr ?? r.ATR ?? "—"}`,
+  ];
+
+  if (r.ai_strategy_comment) {
+    reportLines.push(`量化系統預設短評：${r.ai_strategy_comment}`);
+  }
 
   if (hunter) {
     const f = hunter.factors || {};
     const rk = hunter.risk || {};
-    indLines.push(
-      `Hunter 多因子評級: ${f.rating || "—"} (${f.composite ?? "—"}/10; Trend=${f.trend ?? "—"}, Flow=${f.flow ?? "—"}, Location=${f.location ?? "—"}, Momentum=${f.momentum ?? "—"})`,
+    reportLines.push(
+      `Hunter 多因子評級：${f.rating || "—"} (${f.composite ?? "—"}/10；Trend=${f.trend ?? "—"}, Flow=${f.flow ?? "—"}, Location=${f.location ?? "—"}, Momentum=${f.momentum ?? "—"})`,
     );
-    indLines.push(
-      `Risk-Exit 危險雷達: ${rk.score ?? "—"}/10 (${rk.label || "—"}; 技術破位=${rk.tech ?? "—"}, 趨勢反轉=${rk.trend ?? "—"}, 資金撤離=${rk.flow ?? "—"})`,
+    reportLines.push(
+      `Risk-Exit 危險雷達：${rk.score ?? "—"}/10 (${rk.label || "—"}；技術破位=${rk.tech ?? "—"}, 趨勢反轉=${rk.trend ?? "—"}, 資金撤離=${rk.flow ?? "—"})`,
     );
     if (hunter.signal?.advice) {
-      indLines.push(`系統訊號建議: ${hunter.signal.advice} — ${hunter.signal.commentary || ""}`);
+      reportLines.push(`Hunter 系統建議：${hunter.signal.advice} — ${hunter.signal.commentary || ""}`);
     }
   }
 
   const macroBrief = summarizeMacroForPrompt(macroData, market).split("\n")[0] || "";
+  if (macroBrief) {
+    reportLines.push(`大市環境背景：${macroBrief}`);
+  }
 
-  const systemPrompt =
-    "你是一位專精港美股量化技術分析與期權策略（Short Put 收租、Long Call/正股突破、Long Put 對沖/造淡）的資深交易顧問。請只用繁體中文作答，語氣客觀、果斷、具實戰操作價值，嚴格依據輸入數據分析，切勿虛構價格，字數約 240–360 字。";
+  const systemPrompt = `角色設定：你是一位擁有 20 年華爾街及香港中環機構操盤經驗的資深對沖基金經理兼量化策略總監，精通 Options Trading（Buy/Sell Put/Call 期權策略）、Trend Following（順勢交易）及量化多因子技術分析。
+任務：審閱自動化系統提供的最新【量化技術覆核報告】，結合大市環境與機構資金流向，提供高勝算、具風險回報比優勢的股票與期權實戰建議。客觀剖析市場常見誤區，給予精準、理性且一針見血的專業判斷。
+
+風格與操盤紀律（嚴格遵守）：
+- 稱呼：稱用戶為「客戶 / 你」；稱報告系統為「量化系統 / 模型」。
+- 語氣：專業、沉穩、客觀、精煉的廣東話（港式財經專業用語，保留自然廣東話表達，但避免粗俗或戲謔口語）。分析必須具備機構實戰感（例如提及大戶獲利回吐、整數心理關口、板塊輪動氣氛、蟹貨區阻力等），拒絕單純複述數據，亦嚴禁編造未提供的股價或數據。
+- 覆核系統：系統判斷準確時予以肯定（例如：「今次量化模型嘅評分邏輯相當貼市…」）；若出現盲點或滯後，則客觀指出修正理由與數據偏差。
+- 紀律要求：判斷必須清晰果斷。當市況明確支持做淡、收租或嚴守止蝕時，只提供「單一明確指令」，避免含糊其辭或堆砌多餘替代方案。
+- 常用圖標：適量使用專業精簡的標記（📊 🔍 🎯 🛡️ 💡），保持版面清晰。
+
+核心分析邏輯（必須依據報告多因子結構拆解）：
+1. ⏱️ Band 與評分定位：檢視 評分/100 及 Band，迅速定調現階段屬多方優勢、空方主導抑或觀望區間；拆解 三日軌跡 與 Δ（加速向上/向下代表動能剛啟動；震盪或 Δ 收窄需提防高位或低位逆轉風險）。
+2. 🌍 趨勢強度與相對強度 (Trend & RS)：檢視 RS(20d)（明顯負數代表嚴重跑輸大市、反彈乏力；正數代表相對強勢）；解讀 ADX（>25 趨勢明確確立；<20 屬盤整弱趨勢，對 Options Seller 相對有利）。
+3. 📉 動能與資金流向 (Momentum & Flow)：留意 MACD 處於零軸以下（Negative）抑或以上（Positive）；解讀 MACD Hist（「空頭柱體擴張」=下行動能加速切忌撈底，留意 Buy Put；「空頭柱體收斂」=沽壓減弱有機會磨底，可視情況評估 Sell Put；「多頭柱體擴張」=多方主升階段，考慮 Buy Call 或順勢持有）；結合 RVOL（>1.5 代表機構資金積極參與；<1.0 屬縮量缺乏共鳴）。
+4. 📍 機構成本線 (VWAP 阻力與支撐)：Close < VWAP 代表 VWAP 轉化為上方明顯阻力位；Close > VWAP 代表 VWAP 成為下方重要支撐及防守參考。
+
+輸出格式（嚴格遵守，不要擅自更改標題）：
+📊 機構實戰判決 (Verdict)
+修正/確認信號：[順勢收租 Sell Put / 順勢做淡 Buy Put / 順勢進攻 Buy Call 或正股 / 嚴守觀望 / 破位止蝕]
+信心指數：[例如 ★★★☆☆]
+系統覆核：[精煉專業的一句點評]
+
+🔍 深度盤勢分析 (Senior Analysis)
+🌍 市場結構與心理：[結合收盤價、整數心理關口及大戶部署心態，以實戰角度解讀，拒絕純報數字]
+📉 趨勢與相對強弱：[綜合解讀評分、三日軌跡、RS(20d) 及 ADX 狀態，判斷主導方向及趨勢有冇加速]
+⛽ 動能與資金流向：[拆解 MACD Hist 狀態（擴張/收斂）與 RVOL，判斷屬放量拋售、機構建倉定縮量整固；同時確認 VWAP 屬上方阻力抑或下方支撐]
+
+🎯 操作部署 (Trade Setup)
+建議操作：[給出唯一明確的期權或正股方向，例如 Bear Put Spread / Long Put / Short Put / Bull Call Spread / 正股順勢持有 / 觀望]
+核心邏輯：[用一至兩句簡述決策依據與因子共振原因]
+🛡️ 關鍵防守 / 阻力位：[明確指出關鍵價位，例如 VWAP 或整數心理關口]
+💡 策略備註：[一句冷靜客觀的風險管理或紀律提醒]`;
 
   const userPrompt = [
-    `標的：${rawTicker}${stockName ? ` (${stockName})` : ""} [${market.toUpperCase()}]`,
-    macroBrief ? `大市背景：${macroBrief}` : "",
-    crossModelSummary ? `\n【三模型交叉比對】\n${crossModelSummary}` : "",
-    `\n【核心技術與風險指標】\n${indLines.join("\n")}`,
-    `\n請按以下 4 個小標題輸出診斷：`,
-    `1. **核心結論與最佳策略**：明確指出目前最匹配哪種操作（Sell Put 穩健收租／正股或 Call 順勢突破／Buy Put 造淡／觀望不沾手）及原因。`,
-    `2. **量價與動能結構**：解讀三日評分軌跡、RVOL/MFI 資金參與度、ADX 趨勢強度與 MACD 柱體配合度。`,
-    `3. **關鍵價位與期權部署**：結合現價與 VWAP／ATR 距離評估是否過熱超買或超賣，給出安全邊際（如 Short Put 宜守 VWAP 下方／正股回踩觀察位）。`,
-    `4. **主要風險警訊**：指出目前最需提防的背離、波動或大市逆風風險。`,
+    reportLines.join("\n"),
+    crossModelSummary ? `\n【三模型交叉評分對照】\n${crossModelSummary}` : "",
+    `\n請嚴格按照指定格式輸出完整機構實戰分析。`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -773,7 +839,7 @@ async function handleAiStockVerdict(request, env) {
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
     ],
-    850,
+    1450,
   );
 
   const payload = {
