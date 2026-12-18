@@ -356,20 +356,42 @@
       color: var(--muted);
       line-height: 1.45;
     }
-    .tabs { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .tabs { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-btn {
       border: 1px solid var(--line);
       background: var(--card);
-      color: #44403c;
-      border-radius: 999px;
-      padding: 9px 14px;
+      color: #334155;
+      border-radius: 10px;
+      padding: 9px 16px;
       font-size: 13px;
-      font-weight: 500;
+      font-weight: 600;
       cursor: pointer;
       box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
     }
-    .tab-btn:hover { background: var(--bg-elev); border-color: #d6d3d1; }
-    .tab-btn.active { background: var(--accent-soft); color: #115e59; border-color: rgba(15, 118, 110, 0.35); font-weight: 600; }
+    .tab-btn:hover { background: #e2e8f0; color: #0f172a; border-color: #cbd5e1; }
+    .tab-btn.active {
+      background: #0f172a;
+      color: #5eead4;
+      border-color: #0f172a;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .mode-pill--sell-put { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .mode-pill--buy-stock { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .mode-pill--buy-put { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .mode-pill--other { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     .section-title { margin: 0 0 8px 0; font-size: 16px; }
@@ -1505,9 +1527,10 @@
     /* Cloudflare Workers AI — Market Briefing & Per-Stock Verdict */
     .ai-brief-card {
       margin-top: 14px;
-      background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
-      border: 1px solid rgba(15, 118, 110, 0.28);
-      border-radius: 14px;
+      background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #0f172a;
+      border-radius: 12px;
       padding: 14px 16px;
       box-shadow: var(--shadow-card);
     }
@@ -1528,12 +1551,12 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: #0f766e;
-      color: #ffffff;
+      background: #0f172a;
+      color: #5eead4;
       font-size: 12px;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 999px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 8px;
       letter-spacing: 0.02em;
     }
     .ai-brief-meta {
@@ -1548,7 +1571,7 @@
     .ai-brief-body {
       margin-top: 10px;
       padding-top: 10px;
-      border-top: 1px dashed rgba(15, 118, 110, 0.22);
+      border-top: 1px dashed #cbd5e1;
       font-size: 13.5px;
       line-height: 1.68;
       color: var(--text);
@@ -1562,10 +1585,10 @@
     .ai-sec-head {
       margin: 12px 0 6px;
       padding-bottom: 4px;
-      border-bottom: 1px solid rgba(15, 118, 110, 0.16);
+      border-bottom: 1px solid #e2e8f0;
       font-weight: 700;
       font-size: 13.5px;
-      color: #0f766e;
+      color: #0f172a;
     }
     .ai-sec-head:first-child { margin-top: 0; }
     .ai-loading {
@@ -1576,19 +1599,19 @@
       gap: 8px;
     }
     .btn-ai {
-      border: 1px solid rgba(15, 118, 110, 0.38);
-      background: #f0fdfa;
-      color: #0f766e;
+      border: 1px solid #0f172a;
+      background: #0f172a;
+      color: #5eead4;
       border-radius: 8px;
-      padding: 4px 9px;
+      padding: 5px 10px;
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
+      transition: all 0.15s ease;
     }
     .btn-ai:hover:not(:disabled) {
-      background: #ccfbf1;
-      border-color: #0f766e;
+      background: #1e293b;
+      border-color: #1e293b;
     }
     .btn-ai:disabled {
       opacity: 0.55;
@@ -2042,7 +2065,7 @@
   <script>
     /** HK dashboard — US-only behavior lives in `frontend-us/index.html`. */
     const DASHBOARD_MARKET = "hk";
-    const DASHBOARD_UI_VERSION = "v2026.12.18";
+    const DASHBOARD_UI_VERSION = "v2026.12.18.2";
     const DASHBOARD_REFRESH_KEY = "__DASHBOARD_REFRESH_KEY__";
     let lastScanUpdatedIso = "";
     let rows = [];
@@ -4703,7 +4726,7 @@ ${tail}`;
         tr.innerHTML = `
           <td>${escapeHtml(String(c.exit_date || "—").slice(0, 10))}</td>
           <td class="col-ticker">${tickerCellHtml(ht, { ticker: ht })}</td>
-          <td>${escapeHtml(c.strategy_label || c.score_model || "—")}</td>
+          <td>${strategyModeBadgeHtml(c.score_model, c.strategy_label, c.action)}</td>
           <td class="col-num">${fmtNum(c.entry_price, 2)}</td>
           <td class="col-num">${fmtNum(c.exit_price, 2)}</td>
           <td class="col-num">${fmtPnlCell(pnl, { action: c.action, score_model: c.score_model })}</td>
@@ -4722,6 +4745,22 @@ ${tail}`;
         ? "造淡視角：((進場價 − 現價) ÷ 進場價) × 100，標的下跌為正"
         : "((現價 − 進場價) ÷ 進場價) × 100";
       return `<span class="pnl-chip ${cls}" title="${tip}">${sign}${pnl.toFixed(2)}%</span>`;
+    }
+
+    function strategyModeBadgeHtml(scoreModel, strategyLabel, action) {
+      const m = String(scoreModel || "").trim().toLowerCase();
+      const a = String(action || "").trim().toUpperCase();
+      const lbl = String(strategyLabel || "").toLowerCase();
+      if (m === "sell_put" || a === "SELL_PUT" || lbl.includes("sell put")) {
+        return '<span class="mode-pill mode-pill--sell-put">🛡️ Sell Put 收租</span>';
+      }
+      if (m === "buy_stock" || a === "BUY_CALL" || lbl.includes("buy stock") || lbl.includes("極限爆發")) {
+        return '<span class="mode-pill mode-pill--buy-stock">🚀 Buy Stock 爆發</span>';
+      }
+      if (m === "buy_put" || a === "BUY_PUT" || lbl.includes("buy put") || lbl.includes("恐慌破底")) {
+        return '<span class="mode-pill mode-pill--buy-put">🐻 Buy Put 造淡</span>';
+      }
+      return `<span class="mode-pill mode-pill--other">${escapeHtml(strategyLabel || scoreModel || "—")}</span>`;
     }
 
     function actionBadgeHtml(action) {
