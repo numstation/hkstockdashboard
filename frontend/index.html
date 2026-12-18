@@ -8,60 +8,62 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    /* Palette / tone inspired by editorial “晨報” sites (e.g. stockcast.tw): warm paper, 留白, ink + teal accent */
+    /* Institutional financial terminal palette: crisp slate, deep navy accents, tabular numerals */
     :root {
-      --bg: #fafaf9;
-      --bg-elev: #f5f5f4;
+      --bg: #f1f5f9;
+      --bg-elev: #e2e8f0;
       --card: #ffffff;
-      --muted: #78716c;
-      --text: #1c1917;
+      --muted: #64748b;
+      --text: #0f172a;
       --accent: #0f766e;
       --accent-soft: rgba(15, 118, 110, 0.12);
       --ok: #15803d;
       --warn: #b45309;
       --bad: #b91c1c;
-      --line: #e7e5e4;
-      --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
-      --shadow-card: 0 1px 3px rgba(28, 25, 23, 0.06);
+      --line: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: "Noto Sans TC", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       background: var(--bg);
-      background-image: linear-gradient(180deg, #fafaf9 0%, #f5f5f4 55%, #fafaf9 100%);
+      background-image: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 60%, #e2e8f0 100%);
       color: var(--text);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1120px; margin: 0 auto; padding: 24px 20px 32px; }
-    .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
-    .title { font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: -0.02em; color: var(--text); }
-    .sub { color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 6px; max-width: 36em; line-height: 1.55; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 20px 20px 32px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+    .title { font-size: 1.45rem; font-weight: 800; margin: 0; letter-spacing: -0.025em; color: #0f172a; display: inline-flex; align-items: center; gap: 10px; }
+    .sub { color: var(--muted); font-size: 12.5px; font-weight: 500; margin-top: 6px; line-height: 1.5; }
     .btn {
       border: 1px solid var(--line); background: var(--card); color: var(--text);
-      border-radius: 10px; padding: 8px 14px; cursor: pointer;
-      font-size: 13px; font-weight: 500; box-shadow: var(--shadow-sm);
+      border-radius: 8px; padding: 8px 14px; cursor: pointer;
+      font-size: 12.5px; font-weight: 600; box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
     }
-    .btn:hover { border-color: #d6d3d1; background: #fafaf9; }
+    .btn:hover { border-color: #cbd5e1; background: #f8fafc; }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-scan {
-      border-color: #c7d2fe; background: #eef2ff; color: #3730a3;
+      border-color: #0f172a; background: #0f172a; color: #f8fafc;
     }
-    .btn-scan:hover:not(:disabled) { background: #e0e7ff; border-color: #a5b4fc; }
+    .btn-scan:hover:not(:disabled) { background: #1e293b; border-color: #1e293b; }
     .scan-refresh-status {
       font-size: 11px; color: var(--muted); max-width: 11rem; line-height: 1.35; text-align: right;
     }
-    .cards { margin-top: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .cards { margin-top: 18px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 14px 14px 16px;
+      border-top: 3px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 14px 16px 16px;
       box-shadow: var(--shadow-card);
     }
-    .k { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: none; }
-    .v { margin-top: 8px; font-weight: 700; font-size: 1.25rem; color: var(--text); letter-spacing: -0.02em; }
+    .k { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+    .v { margin-top: 8px; font-weight: 700; font-size: 1.25rem; color: var(--text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
     .pill { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
     .pill.buy { background: #ecfdf5; color: var(--ok); border: 1px solid #bbf7d0; }
     .pill.sell { background: #fef2f2; color: var(--bad); border: 1px solid #fecaca; }
@@ -1283,10 +1285,46 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .mode-switch { display: inline-flex; gap: 8px; margin-left: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .mode-btn { border: 1px solid var(--line); background: var(--card); color: #44403c; border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 500; cursor: pointer; box-shadow: var(--shadow-sm); }
-    .mode-btn:hover { background: var(--bg-elev); }
-    .mode-btn.active { background: var(--accent-soft); border-color: rgba(15, 118, 110, 0.35); color: #115e59; font-weight: 600; }
+    .mode-switch { display: inline-flex; gap: 8px; margin-left: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .strategy-bar {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+    .strategy-bar-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-right: 4px;
+    }
+    .mode-btn {
+      border: 1px solid var(--line);
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-btn:hover { background: #e2e8f0; color: #0f172a; }
+    .mode-btn.active {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #5eead4;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    }
     .arc-badge { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; white-space: nowrap; font-weight: 600; }
     .arc-perfect { background: rgba(34, 197, 94, 0.18); color: #15803d; }
     .arc-erratic { background: rgba(239, 68, 68, 0.14); color: #b91c1c; }
@@ -1700,13 +1738,9 @@
   <div class="container">
     <div class="header">
       <div>
-        <h1 class="title">技術掃描</h1>
-        <div class="sub">全市場 RVOL / ADX / MACD 與綜合評分 · JSON 驅動<a class="market-nav-link" href="/frontend-us/" style="font-size:12px;font-weight:600;color:var(--accent);text-decoration:none;margin-left:10px;">US 美股版 →</a></div>
+        <h1 class="title">技術掃描 <a class="market-nav-link" href="/frontend-us/" style="font-size:12px;font-weight:700;color:#f8fafc;background:#0f172a;padding:4px 10px;border-radius:999px;text-decoration:none;">US 美股版 →</a></h1>
       </div>
       <div class="mode-switch">
-        <button id="modeSellPutBtn" class="mode-btn active" type="button">Sell Put 穩健收租</button>
-        <button id="modeBuyStockBtn" class="mode-btn" type="button">Buy Stock 極限爆發</button>
-        <button id="modeBuyPutBtn" class="mode-btn" type="button">Buy Put 恐慌破底</button>
         <button id="reloadBtn" class="btn">Reload Data</button>
         <button id="scanRefreshBtn" class="btn btn-scan" type="button" title="觸發 GitHub 掃描並部署（約 5 分鐘）">Scan only</button>
         <span id="scanRefreshStatus" class="scan-refresh-status" aria-live="polite"></span>
@@ -1762,6 +1796,13 @@
       <button class="tab-btn" data-tab="historyTab">入市推介</button>
       <button class="tab-btn" data-tab="macroTab">大市風向</button>
       <button class="tab-btn" data-tab="hunterTab">個股追擊</button>
+    </div>
+
+    <div class="strategy-bar" role="group" aria-label="策略引擎切換">
+      <span class="strategy-bar-label">策略引擎</span>
+      <button id="modeSellPutBtn" class="mode-btn active" type="button">Sell Put 穩健收租</button>
+      <button id="modeBuyStockBtn" class="mode-btn" type="button">Buy Stock 極限爆發</button>
+      <button id="modeBuyPutBtn" class="mode-btn" type="button">Buy Put 恐慌破底</button>
     </div>
 
     <section id="activeTab" class="tab-panel active">
@@ -1993,8 +2034,7 @@
     </section>
 
     <div class="footer">
-      圖表 Chart.js · Macro（macro_snapshot）· 新聞公告（market_catalysts_hk）· TradingView 外連。
-      <span id="footerSchemaVersion" class="footer-version"></span>
+      <span id="footerSchemaVersion" class="footer-version">Dashboard v2026.12.18</span>
     </div>
   </div>
 
@@ -2002,6 +2042,7 @@
   <script>
     /** HK dashboard — US-only behavior lives in `frontend-us/index.html`. */
     const DASHBOARD_MARKET = "hk";
+    const DASHBOARD_UI_VERSION = "v2026.12.18";
     const DASHBOARD_REFRESH_KEY = "__DASHBOARD_REFRESH_KEY__";
     let lastScanUpdatedIso = "";
     let rows = [];
@@ -2688,11 +2729,8 @@ ${tail}`;
     function setFooterSchemaVersion(version) {
       const fv = document.getElementById("footerSchemaVersion");
       if (!fv) return;
-      if (version == null || version === "") {
-        fv.textContent = "";
-        return;
-      }
-      fv.textContent = "schema v" + String(version);
+      const schemaPart = version != null && version !== "" ? ` · Data Schema v${String(version)}` : "";
+      fv.textContent = `Dashboard ${DASHBOARD_UI_VERSION}${schemaPart}`;
     }
 
     function syncScoreModeButtons() {
