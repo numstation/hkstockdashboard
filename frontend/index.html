@@ -1764,8 +1764,8 @@
         <h1 class="title">技術掃描 <a class="market-nav-link" href="/frontend-us/" style="font-size:12px;font-weight:700;color:#f8fafc;background:#0f172a;padding:4px 10px;border-radius:999px;text-decoration:none;">US 美股版 →</a></h1>
       </div>
       <div class="mode-switch">
-        <button id="reloadBtn" class="btn">Reload Data</button>
-        <button id="scanRefreshBtn" class="btn btn-scan" type="button" title="觸發 GitHub 掃描並部署（約 5 分鐘）">Scan only</button>
+        <button id="reloadBtn" class="btn">Reload</button>
+        <button id="scanRefreshBtn" class="btn btn-scan" type="button" title="觸發 GitHub 掃描並部署（約 5 分鐘）">Scan New Data</button>
         <span id="scanRefreshStatus" class="scan-refresh-status" aria-live="polite"></span>
       </div>
     </div>
@@ -2065,7 +2065,7 @@
   <script>
     /** HK dashboard — US-only behavior lives in `frontend-us/index.html`. */
     const DASHBOARD_MARKET = "hk";
-    const DASHBOARD_UI_VERSION = "v2026.12.18.2";
+    const DASHBOARD_UI_VERSION = "v2026.12.18.3";
     const DASHBOARD_REFRESH_KEY = "__DASHBOARD_REFRESH_KEY__";
     let lastScanUpdatedIso = "";
     let rows = [];
