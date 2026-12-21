@@ -1257,15 +1257,37 @@
     }
     .macro-chart-cell {
       background: #ffffff;
-      border: 1px solid var(--line);
+      border: 1px solid #cbd5e1;
+      border-top: 3px solid #0f172a;
       border-radius: 12px;
-      padding: 10px;
-      height: 240px;
-      min-height: 240px;
-      max-height: 240px;
+      padding: 12px;
+      height: 244px;
+      min-height: 244px;
+      max-height: 244px;
       overflow: hidden;
+      box-shadow: var(--shadow-card);
     }
-    .macro-chart-cell .mttl { font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text); }
+    .macro-chart-cell .mttl {
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #0f172a;
+      border-left: 3px solid #0f766e;
+      padding-left: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .macro-chart-cell .mttl-val {
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
     .macro-chart-cell canvas {
       width: 100% !important;
       height: 186px !important;
@@ -2069,7 +2091,7 @@
   <script>
     /** HK dashboard — US-only behavior lives in `frontend-us/index.html`. */
     const DASHBOARD_MARKET = "hk";
-    const DASHBOARD_UI_VERSION = "v2026.12.18.4";
+    const DASHBOARD_UI_VERSION = "v2026.12.21";
     const DASHBOARD_REFRESH_KEY = "__DASHBOARD_REFRESH_KEY__";
     let lastScanUpdatedIso = "";
     let rows = [];
@@ -2788,7 +2810,18 @@ ${tail}`;
       return null;
     }
 
-    const CHART_THEME = { tick: "#78716c", grid: "rgba(120, 113, 108, 0.14)" };
+    const CHART_THEME = { tick: "#475569", grid: "rgba(15, 23, 42, 0.08)" };
+    if (typeof Chart !== "undefined") {
+      Chart.defaults.font.family = '"Noto Sans TC", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      Chart.defaults.color = CHART_THEME.tick;
+      Chart.defaults.plugins.tooltip.backgroundColor = "rgba(15, 23, 42, 0.94)";
+      Chart.defaults.plugins.tooltip.titleColor = "#f8fafc";
+      Chart.defaults.plugins.tooltip.bodyColor = "#e2e8f0";
+      Chart.defaults.plugins.tooltip.borderColor = "#0f766e";
+      Chart.defaults.plugins.tooltip.borderWidth = 1;
+      Chart.defaults.plugins.tooltip.cornerRadius = 8;
+      Chart.defaults.plugins.tooltip.padding = 10;
+    }
     let _chartsOverview = [];
     let _chartsMacro = [];
     let _chartsMacroScore = [];
@@ -3200,7 +3233,7 @@ ${tail}`;
                 type: "bar",
                 label: BAND_CHART_LABEL.green,
                 data: last.map((d) => byDay[d].strong),
-                backgroundColor: "rgba(34,197,94,0.82)",
+                backgroundColor: "rgba(16, 185, 129, 0.85)",
                 stack: "breadth",
                 order: 2,
               },
@@ -3208,7 +3241,7 @@ ${tail}`;
                 type: "bar",
                 label: BAND_CHART_LABEL.yellow,
                 data: last.map((d) => byDay[d].watch),
-                backgroundColor: "rgba(249,115,22,0.82)",
+                backgroundColor: "rgba(245, 158, 11, 0.82)",
                 stack: "breadth",
                 order: 2,
               },
@@ -3216,8 +3249,8 @@ ${tail}`;
                 type: "bar",
                 label: BAND_CHART_LABEL.red,
                 data: last.map((d) => byDay[d].caution),
-                backgroundColor: "rgba(239,68,68,0.78)",
-                borderRadius: { topLeft: 3, topRight: 3 },
+                backgroundColor: "rgba(239, 68, 68, 0.8)",
+                borderRadius: { topLeft: 4, topRight: 4 },
                 stack: "breadth",
                 order: 2,
               },
@@ -3226,11 +3259,15 @@ ${tail}`;
                 label: "強勢佔比 %",
                 data: strongPct,
                 yAxisID: "yPct",
-                borderColor: "rgba(15, 118, 110, 0.95)",
-                backgroundColor: "rgba(15, 118, 110, 0.08)",
-                borderWidth: 2,
-                pointRadius: 2,
-                tension: 0.25,
+                borderColor: "#0f172a",
+                backgroundColor: "rgba(15, 118, 110, 0.10)",
+                borderWidth: 2.5,
+                pointBackgroundColor: "#0f766e",
+                pointBorderColor: "#ffffff",
+                pointBorderWidth: 1.5,
+                pointRadius: 3,
+                pointHoverRadius: 5,
+                tension: 0.3,
                 order: 1,
               },
             ],
@@ -3340,26 +3377,35 @@ ${tail}`;
         ? [BAND_CHART_LABEL.green, BAND_CHART_LABEL.red, BAND_CHART_LABEL.yellow]
         : ["無本輪訊號"];
       const pieColors = b + sel + w > 0
-        ? ["rgba(34,197,94,0.8)", "rgba(239,68,68,0.8)", "rgba(245,158,11,0.85)"]
+        ? ["#10b981", "#ef4444", "#f59e0b"]
         : ["rgba(148,163,184,0.35)"];
       _chartsOverview.push(
         new Chart(pieEl, {
           type: "doughnut",
           data: {
             labels: pieLabels,
-            datasets: [{ data: pieData, backgroundColor: pieColors, borderWidth: 0 }],
+            datasets: [{
+              data: pieData,
+              backgroundColor: pieColors,
+              borderWidth: 2,
+              borderColor: "#ffffff",
+              hoverOffset: 6,
+            }],
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            cutout: "66%",
             plugins: {
               legend: {
                 position: "bottom",
                 labels: {
                   color: text,
-                  boxWidth: compact ? 10 : 12,
-                  font: { size: tickFont },
-                  padding: compact ? 8 : 10,
+                  usePointStyle: true,
+                  pointStyle: "circle",
+                  boxWidth: compact ? 8 : 10,
+                  font: { size: tickFont, weight: "600" },
+                  padding: compact ? 8 : 12,
                 },
               },
             },
@@ -4148,18 +4194,20 @@ ${tail}`;
         const trendPreview = pts
           .map((p) => (typeof p.c === "number" && Number.isFinite(p.c) ? p.c : parseFloat(String(p.c))))
           .filter((x) => Number.isFinite(x));
-        const trendColPreview = macroSeriesTrendColor(trendPreview);
+        const latestVal = trendPreview.length ? trendPreview[trendPreview.length - 1] : null;
         const cell = document.createElement("div");
         cell.className = "macro-chart-cell";
-        cell.style.boxShadow =
-          trendColPreview === MACRO_NEON_UP
-            ? "0 0 22px rgba(74, 222, 128, 0.22)"
-            : trendColPreview === MACRO_NEON_DOWN
-              ? "0 0 22px rgba(251, 113, 133, 0.22)"
-              : "none";
         const h = document.createElement("div");
         h.className = "mttl";
-        h.textContent = title;
+        const hTxt = document.createElement("span");
+        hTxt.textContent = title;
+        h.appendChild(hTxt);
+        if (latestVal != null) {
+          const valBadge = document.createElement("span");
+          valBadge.className = "mttl-val";
+          valBadge.textContent = latestVal.toFixed(2);
+          h.appendChild(valBadge);
+        }
         const cv = document.createElement("canvas");
         cell.appendChild(h);
         cell.appendChild(cv);
@@ -4170,7 +4218,7 @@ ${tail}`;
         );
         const trendCol = macroSeriesTrendColor(dataPts);
         const fillArea = _macroChartStyle !== "minimal";
-        const tension = _macroChartStyle === "minimal" ? 0.4 : 0.35;
+        const tension = _macroChartStyle === "minimal" ? 0.35 : 0.3;
         i += 1;
         _chartsMacro.push(
           new Chart(cv, {
@@ -4183,9 +4231,23 @@ ${tail}`;
                   data: dataPts,
                   borderColor: trendCol,
                   fill: fillArea,
-                  backgroundColor: fillArea ? macroNeonFill(trendCol) : "transparent",
+                  backgroundColor: fillArea
+                    ? (ctx) => {
+                        const ch = ctx.chart;
+                        const { ctx: c2d, chartArea } = ch;
+                        if (!chartArea) return macroNeonFill(trendCol);
+                        const grad = c2d.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                        grad.addColorStop(0, macroNeonFill(trendCol));
+                        grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+                        return grad;
+                      }
+                    : "transparent",
                   tension,
                   pointRadius: 0,
+                  pointHoverRadius: 4,
+                  pointHoverBackgroundColor: trendCol,
+                  pointHoverBorderColor: "#ffffff",
+                  pointHoverBorderWidth: 1.5,
                   pointHitRadius: 12,
                   borderWidth: 2.5,
                   borderCapStyle: "round",
@@ -4195,16 +4257,17 @@ ${tail}`;
             options: {
               responsive: true,
               maintainAspectRatio: false,
+              interaction: { mode: "index", intersect: false },
               plugins: { legend: { display: false }, tooltip: { mode: "index", intersect: false } },
               scales: {
                 x: {
-                  ticks: { maxTicksLimit: 8, font: { size: 9 }, color: CHART_THEME.tick },
+                  ticks: { maxTicksLimit: 7, font: { size: 9 }, color: CHART_THEME.tick },
                   grid: { display: false },
                   border: { display: false },
                 },
                 y: {
                   ticks: { font: { size: 10 }, color: CHART_THEME.tick, maxTicksLimit: 5 },
-                  grid: { display: false },
+                  grid: { color: "rgba(15, 23, 42, 0.06)", tickLength: 0 },
                   border: { display: false },
                 },
               },
